@@ -126,7 +126,11 @@ const AppShell: React.FC = () => {
           <AccountOrdersPage mode="orders" highlightedOrderId={view.highlightedOrderId} />
         )}
         {view.name === 'account' && (
-          <AccountOrdersPage mode="account" initialTab={view.initialTab} />
+          <AccountOrdersPage
+            mode="account"
+            initialTab={view.initialTab}
+            initialSection={view.section}
+          />
         )}
       </div>
 

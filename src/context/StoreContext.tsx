@@ -40,6 +40,7 @@ import {
 } from '../data/defaults';
 import { isAdminEmail } from '../types';
 import type {
+  AccountSection,
   Address,
   CartItem,
   Category,
@@ -229,11 +230,32 @@ function mergeAddresses(cloudAddresses: Address[], guestAddresses: Address[]): A
   return normalizeDefaultAddresses(merged);
 }
 
+export const PREVIEW_GOOGLE_AUTH_MESSAGE =
+  'Google Sign-In popup is restricted in this preview window. Please use Email/Password below, or test Google Sign-In on the live site.';
+
+const PREVIEW_RESTRICTED_AUTH_CODES = new Set([
+  'auth/unauthorized-domain',
+  'auth/popup-blocked',
+  'auth/operation-not-supported-in-this-environment',
+]);
+
+function isEmbeddedPreview(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
 export function formatFirebaseAuthError(error: unknown): string {
   const code =
     error && typeof error === 'object' && 'code' in error
       ? String((error as { code?: unknown }).code)
       : '';
+
+  if (PREVIEW_RESTRICTED_AUTH_CODES.has(code)) {
+    return PREVIEW_GOOGLE_AUTH_MESSAGE;
+  }
 
   switch (code) {
     case 'auth/invalid-credential':
@@ -256,12 +278,8 @@ export function formatFirebaseAuthError(error: unknown): string {
       return 'Google sign-in was cancelled before finishing.';
     case 'auth/cancelled-popup-request':
       return 'Another sign-in window was opened. Please try again.';
-    case 'auth/popup-blocked':
-      return 'Popup was blocked by your browser. Redirecting to Google Sign-In...';
     case 'auth/account-exists-with-different-credential':
       return 'An account already exists with this email using a different sign-in method.';
-    case 'auth/unauthorized-domain':
-      return 'This domain is not authorized for sign-in in Firebase Console.';
     default:
       if (error instanceof Error && error.message) {
         return error.message.replace(/^Firebase:\s*/i, '');
@@ -278,7 +296,7 @@ interface StoreContextValue {
   navigateToCart: () => void;
   navigateToCheckout: () => void;
   navigateToOrders: (highlightedOrderId?: string) => void;
-  navigateToAccount: (initialTab?: 'signin' | 'signup') => void;
+  navigateToAccount: (initialTab?: 'signin' | 'signup', section?: AccountSection) => void;
   navigateToAdmin: () => void;
 
   filters: FilterState;
@@ -353,6 +371,7 @@ interface StoreContextValue {
     phone?: string
   ) => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
+  updateUserProfile: (name: string, phone: string) => Promise<void>;
   signOut: () => Promise<void>;
 
   addReview: (
@@ -374,9 +393,28 @@ interface StoreContextValue {
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 
+function isAdminPath(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/admin';
+}
+
+function syncUrlPath(nextPath: '/admin' | '/'): void {
+  try {
+    if (typeof window === 'undefined') return;
+    const current = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (current !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+  } catch {
+    // Ignore history API errors in restricted sandbox frames
+  }
+}
+
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [persisted, setPersisted] = useState<PersistedState>(() => loadState());
-  const [view, setView] = useState<PageView>({ name: 'home' });
+  const [view, setView] = useState<PageView>(() =>
+    isAdminPath() ? { name: 'admin' } : { name: 'home' }
+  );
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTER);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [isLocationModalOpen, setLocationModalOpen] = useState(false);
@@ -604,6 +642,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       })
       .catch((err) => {
         if (!active) return;
+        const code =
+          err && typeof err === 'object' && 'code' in err
+            ? String((err as { code?: unknown }).code)
+            : '';
+        if (PREVIEW_RESTRICTED_AUTH_CODES.has(code)) {
+          return;
+        }
         console.error('Google redirect sign-in failed:', err);
         showToast(formatFirebaseAuthError(err));
       });
@@ -899,17 +944,31 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     persisted.location,
   ]);
 
+  useEffect(() => {
+    const handlePopState = () => {
+      if (isAdminPath()) {
+        setView({ name: 'admin' });
+      } else {
+        setView((prev) => (prev.name === 'admin' ? { name: 'home' } : prev));
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const navigateHome = () => {
+    syncUrlPath('/');
     setView({ name: 'home' });
     setMobileMenuOpen(false);
     scrollToTop();
   };
 
   const navigateToListing = (overrides?: Partial<FilterState>) => {
+    syncUrlPath('/');
     setFilters({
       ...DEFAULT_FILTER,
       ...(overrides ?? {}),
@@ -920,36 +979,42 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const navigateToProduct = (productId: string) => {
+    syncUrlPath('/');
     setView({ name: 'product', productId });
     setMobileMenuOpen(false);
     scrollToTop();
   };
 
   const navigateToCart = () => {
+    syncUrlPath('/');
     setView({ name: 'cart' });
     setMobileMenuOpen(false);
     scrollToTop();
   };
 
   const navigateToCheckout = () => {
+    syncUrlPath('/');
     setView({ name: 'checkout' });
     setMobileMenuOpen(false);
     scrollToTop();
   };
 
   const navigateToOrders = (highlightedOrderId?: string) => {
+    syncUrlPath('/');
     setView({ name: 'orders', highlightedOrderId });
     setMobileMenuOpen(false);
     scrollToTop();
   };
 
-  const navigateToAccount = (initialTab?: 'signin' | 'signup') => {
-    setView({ name: 'account', initialTab });
+  const navigateToAccount = (initialTab?: 'signin' | 'signup', section?: AccountSection) => {
+    syncUrlPath('/');
+    setView({ name: 'account', initialTab, section });
     setMobileMenuOpen(false);
     scrollToTop();
   };
 
   const navigateToAdmin = () => {
+    syncUrlPath('/admin');
     setView({ name: 'admin' });
     setMobileMenuOpen(false);
     scrollToTop();
@@ -1409,14 +1474,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         err && typeof err === 'object' && 'code' in err
           ? String((err as { code?: unknown }).code)
           : '';
-      if (code === 'auth/popup-blocked') {
-        showToast('Popup blocked — redirecting to Google Sign-In...');
-        try {
-          await signInWithRedirect(auth, provider);
-          return;
-        } catch (redirectErr) {
-          throw new Error(formatFirebaseAuthError(redirectErr));
+      if (PREVIEW_RESTRICTED_AUTH_CODES.has(code)) {
+        if (code === 'auth/popup-blocked' && !isEmbeddedPreview()) {
+          showToast('Popup blocked — redirecting to Google Sign-In...');
+          try {
+            await signInWithRedirect(auth, provider);
+            return;
+          } catch (redirectErr) {
+            throw new Error(formatFirebaseAuthError(redirectErr));
+          }
         }
+        throw new Error(PREVIEW_GOOGLE_AUTH_MESSAGE);
       }
       throw new Error(formatFirebaseAuthError(err));
     }
@@ -1503,12 +1571,51 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         location: { city: '', pincode: '' },
         user: { name: '', email: '', phone: '', photoURL: '', isSignedIn: false },
       }));
+      syncUrlPath('/');
       setView({ name: 'home' });
       showToast('Signed out of Pi Wave');
     } catch (err) {
       console.error('Error signing out:', err);
       showToast('Could not sign out. Please try again.');
     }
+  };
+
+  const updateUserProfile = async (name: string, phone: string): Promise<void> => {
+    const cleanName = name.trim();
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+
+    if (!cleanName) {
+      throw new Error('Please enter your full name.');
+    }
+    if (cleanPhone && !/^[6-9]\d{9}$/.test(cleanPhone)) {
+      throw new Error('Please enter a valid 10-digit Indian mobile number.');
+    }
+
+    const activeUser = auth.currentUser;
+    if (!activeUser) {
+      throw new Error('Please sign in to update your profile.');
+    }
+
+    await updateProfile(activeUser, { displayName: cleanName });
+    await setDoc(
+      doc(db, 'users', activeUser.uid),
+      {
+        name: cleanName,
+        phone: cleanPhone,
+        updatedAt: Date.now(),
+      },
+      { merge: true }
+    );
+
+    setPersisted((prev) => ({
+      ...prev,
+      user: {
+        ...prev.user,
+        name: cleanName,
+        phone: cleanPhone,
+      },
+    }));
+    showToast('Profile updated');
   };
 
   const addReview = (productId: string, rating: number, title: string, body: string) => {
@@ -1603,6 +1710,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         signInWithGoogle,
         signUpWithEmail,
         sendPasswordReset,
+        updateUserProfile,
         signOut,
         addReview,
         getProductWithReviews,

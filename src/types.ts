@@ -179,6 +179,8 @@ export interface FilterState {
   bestSellersOnly?: boolean;
 }
 
+export type AccountSection = 'overview' | 'orders' | 'addresses' | 'profile';
+
 export type PageView =
   | { name: 'home' }
   | { name: 'listing' }
@@ -186,7 +188,7 @@ export type PageView =
   | { name: 'cart' }
   | { name: 'checkout' }
   | { name: 'orders'; highlightedOrderId?: string }
-  | { name: 'account'; initialTab?: 'signin' | 'signup' }
+  | { name: 'account'; initialTab?: 'signin' | 'signup'; section?: AccountSection }
   | { name: 'admin' };
 
 export interface HeroSlide {

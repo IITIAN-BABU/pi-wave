@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
+  LogOut,
   MapPin,
   Menu,
   Package,
@@ -236,9 +237,11 @@ export const Header: React.FC = () => {
                 <button
                   type="button"
                   onClick={navigateToAdmin}
-                  className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#FF9900] hover:bg-[#F3A847] text-[#131921] text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#FF9900] hover:bg-[#F3A847] text-[#131921] text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
-                  <ShieldCheck size={14} /> Admin Panel
+                  <ShieldCheck size={14} />
+                  <span className="hidden sm:inline">Admin Panel</span>
+                  <span className="sm:hidden">Admin</span>
                 </button>
               )}
               {/* Account & Lists Dropdown */}
@@ -256,17 +259,17 @@ export const Header: React.FC = () => {
                         : 'Sign in'}
                     </span>
                     <span className="hidden sm:flex items-center gap-0.5 text-[13px] font-bold text-white">
-                      Account & Lists <ChevronDown size={13} />
+                      {user.isSignedIn ? 'Account' : 'Account & Lists'} <ChevronDown size={13} />
                     </span>
                     <span className="sm:hidden text-[12px] font-bold text-white">Account</span>
                   </span>
                 </button>
 
                 {isAccountOpen && (
-                  <div className="absolute right-0 top-full mt-1 w-64 bg-white text-[#0F1111] rounded-md shadow-xl border border-[#D5D9D9] p-4 z-50 animate-pw-fade-in">
-                    <div className="pb-3 border-b border-[#EAEDED]">
-                      {user.isSignedIn ? (
-                        <div className="flex items-center gap-2.5">
+                  <div className="absolute right-0 top-full mt-1.5 w-60 bg-white text-[#0F1111] rounded-lg shadow-xl border border-[#E5E7EB] p-3 z-50 animate-pw-fade-in">
+                    {user.isSignedIn ? (
+                      <>
+                        <div className="flex items-center gap-2.5 px-1.5 pb-3 border-b border-[#F3F4F6]">
                           <UserAvatar
                             name={user.name}
                             email={user.email}
@@ -274,84 +277,98 @@ export const Header: React.FC = () => {
                             size="md"
                           />
                           <div className="min-w-0">
-                            <p className="text-sm font-bold truncate">{user.name}</p>
-                            <p className="text-xs text-[#565959] truncate">{user.email}</p>
+                            <p className="text-sm font-semibold text-[#111827] truncate">
+                              {user.name}
+                            </p>
+                            <p className="text-xs text-[#6B7280] truncate">{user.email}</p>
                           </div>
                         </div>
-                      ) : (
-                        <div className="space-y-2 text-center">
+
+                        <div className="py-1.5 space-y-0.5 text-[13px]">
                           <button
                             type="button"
                             onClick={() => {
                               setAccountOpen(false);
-                              navigateToAccount('signin');
+                              navigateToAccount(undefined, 'overview');
                             }}
-                            className="w-full py-2 px-4 rounded-md bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-sm font-bold text-[#131921] transition-colors cursor-pointer"
+                            className="w-full flex items-center gap-2.5 px-2 py-2 rounded-md hover:bg-[#F3F4F6] text-[#1F2937] font-medium text-left transition-colors cursor-pointer"
                           >
-                            Sign in
+                            <User size={15} className="text-[#6B7280]" /> My Account
                           </button>
-                          <p className="text-[11px] text-[#565959]">
-                            New customer?{' '}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAccountOpen(false);
+                              navigateToAccount(undefined, 'orders');
+                            }}
+                            className="w-full flex items-center gap-2.5 px-2 py-2 rounded-md hover:bg-[#F3F4F6] text-[#1F2937] font-medium text-left transition-colors cursor-pointer"
+                          >
+                            <Package size={15} className="text-[#6B7280]" /> My Orders
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAccountOpen(false);
+                              navigateToAccount(undefined, 'addresses');
+                            }}
+                            className="w-full flex items-center gap-2.5 px-2 py-2 rounded-md hover:bg-[#F3F4F6] text-[#1F2937] font-medium text-left transition-colors cursor-pointer"
+                          >
+                            <MapPin size={15} className="text-[#6B7280]" /> Saved Addresses
+                          </button>
+                          {isAdmin && (
                             <button
                               type="button"
                               onClick={() => {
                                 setAccountOpen(false);
-                                navigateToAccount('signup');
+                                navigateToAdmin();
                               }}
-                              className="text-[#007185] hover:text-[#C7511F] font-semibold hover:underline cursor-pointer"
+                              className="w-full flex items-center gap-2.5 px-2 py-2 rounded-md bg-[#FFF8EB] hover:bg-[#FFEFD0] text-[#131921] font-semibold text-left transition-colors cursor-pointer"
                             >
-                              Start here.
+                              <ShieldCheck size={15} className="text-[#D97706]" /> Admin Panel
                             </button>
-                          </p>
+                          )}
                         </div>
-                      )}
-                    </div>
-                    <div className="pt-2.5 space-y-1 text-sm">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAccountOpen(false);
-                          navigateToOrders();
-                        }}
-                        className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[#F3F4F6] text-left cursor-pointer"
-                      >
-                        <Package size={15} className="text-[#565959]" /> My Orders
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAccountOpen(false);
-                          navigateToAccount('signin');
-                        }}
-                        className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[#F3F4F6] text-left cursor-pointer"
-                      >
-                        <User size={15} className="text-[#565959]" /> Saved Addresses
-                      </button>
-                      {isAdmin && (
+
+                        <div className="pt-1.5 border-t border-[#F3F4F6]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void signOut();
+                              setAccountOpen(false);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-2 py-2 rounded-md hover:bg-[#FEF2F2] text-[#DC2626] text-[13px] font-medium text-left transition-colors cursor-pointer"
+                          >
+                            <LogOut size={15} /> Sign Out
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="p-1 space-y-2.5 text-center">
                         <button
                           type="button"
                           onClick={() => {
                             setAccountOpen(false);
-                            navigateToAdmin();
+                            navigateToAccount('signin');
                           }}
-                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded bg-[#FFF8EB] hover:bg-[#FFEFD0] text-[#131921] font-semibold text-left cursor-pointer"
+                          className="w-full py-2 px-4 rounded-md bg-[#131921] hover:bg-[#232F3E] text-sm font-semibold text-white transition-colors cursor-pointer"
                         >
-                          <ShieldCheck size={15} className="text-[#D97706]" /> Admin Panel
+                          Sign in
                         </button>
-                      )}
-                      {user.isSignedIn && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void signOut();
-                            setAccountOpen(false);
-                          }}
-                          className="w-full text-left px-2 py-1.5 mt-1 border-t border-[#EAEDED] pt-2.5 text-[#007185] hover:text-[#C7511F] text-xs font-semibold cursor-pointer"
-                        >
-                          Sign Out
-                        </button>
-                      )}
-                    </div>
+                        <p className="text-xs text-[#6B7280]">
+                          New to Pi Wave?{' '}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAccountOpen(false);
+                              navigateToAccount('signup');
+                            }}
+                            className="text-[#131921] hover:text-[#FF9900] font-semibold hover:underline cursor-pointer"
+                          >
+                            Create account
+                          </button>
+                        </p>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -524,24 +541,47 @@ export const Header: React.FC = () => {
               <div className="border-t border-[#EAEDED] pt-4">
                 <h3 className="font-display font-bold text-[#0F1111] mb-2">Your Account</h3>
                 <ul className="space-y-1">
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => navigateToAccount()}
-                      className="w-full text-left py-2 px-2 rounded hover:bg-[#EAEDED] text-[#333333] cursor-pointer"
-                    >
-                      Profile & Saved Addresses
-                    </button>
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => navigateToOrders()}
-                      className="w-full text-left py-2 px-2 rounded hover:bg-[#EAEDED] text-[#333333] cursor-pointer"
-                    >
-                      Returns & Orders
-                    </button>
-                  </li>
+                  {user.isSignedIn ? (
+                    <>
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => navigateToAccount(undefined, 'overview')}
+                          className="w-full text-left py-2 px-2 rounded hover:bg-[#EAEDED] text-[#333333] cursor-pointer"
+                        >
+                          My Account
+                        </button>
+                      </li>
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => navigateToAccount(undefined, 'orders')}
+                          className="w-full text-left py-2 px-2 rounded hover:bg-[#EAEDED] text-[#333333] cursor-pointer"
+                        >
+                          My Orders
+                        </button>
+                      </li>
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => navigateToAccount(undefined, 'addresses')}
+                          className="w-full text-left py-2 px-2 rounded hover:bg-[#EAEDED] text-[#333333] cursor-pointer"
+                        >
+                          Saved Addresses
+                        </button>
+                      </li>
+                    </>
+                  ) : (
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => navigateToAccount('signin')}
+                        className="w-full text-left py-2 px-2 rounded hover:bg-[#EAEDED] text-[#333333] font-semibold cursor-pointer"
+                      >
+                        Sign in / Create account
+                      </button>
+                    </li>
+                  )}
                   <li>
                     <button
                       type="button"
@@ -559,6 +599,20 @@ export const Header: React.FC = () => {
                         className="w-full flex items-center gap-2 text-left py-2 px-2 rounded bg-[#FFF8EB] hover:bg-[#FFEFD0] text-[#131921] font-bold cursor-pointer mt-1"
                       >
                         <ShieldCheck size={15} className="text-[#D97706]" /> Admin Panel
+                      </button>
+                    </li>
+                  )}
+                  {user.isSignedIn && (
+                    <li className="pt-1 border-t border-[#EAEDED] mt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void signOut();
+                          setMobileMenuOpen(false);
+                        }}
+                        className="w-full flex items-center gap-2 text-left py-2 px-2 rounded hover:bg-[#FEF2F2] text-[#DC2626] font-medium cursor-pointer"
+                      >
+                        <LogOut size={15} /> Sign Out
                       </button>
                     </li>
                   )}
