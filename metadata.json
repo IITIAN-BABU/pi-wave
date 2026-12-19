@@ -1,0 +1,6 @@
+{
+  "name": "Pi Wave",
+  "description": "Pi Wave is a modern Indian e-commerce marketplace for electronics, mobiles, fashion, home essentials, and books with INR pricing, smart filtering, and seamless checkout.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
