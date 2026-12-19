@@ -157,13 +157,13 @@ export const Header: React.FC = () => {
 
         {/* Primary Deep Navy Header */}
         <div className="bg-[#131921] text-white">
-          <div className="max-w-[1440px] mx-auto px-3 sm:px-4 h-16 flex items-center gap-2 sm:gap-4">
+          <div className="max-w-[1440px] mx-auto px-3 sm:px-4 h-16 flex items-center gap-2 sm:gap-3 lg:gap-4">
             {/* Mobile Hamburger */}
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open categories menu"
-              className="lg:hidden p-2 rounded-sm hover:outline hover:outline-1 hover:outline-white shrink-0"
+              className="lg:hidden h-9 w-9 inline-flex items-center justify-center rounded-md hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
             >
               <Menu size={22} />
             </button>
@@ -172,7 +172,7 @@ export const Header: React.FC = () => {
             <button
               type="button"
               onClick={navigateHome}
-              className="px-2 py-1 rounded-sm hover:outline hover:outline-1 hover:outline-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF9900] shrink-0"
+              className="px-1.5 py-1 rounded-md hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF9900] shrink-0 cursor-pointer"
               aria-label={`${storeSettings.brandName} Home`}
             >
               <PiWaveLogo variant="light" size="md" brandName={storeSettings.brandName} />
@@ -182,14 +182,14 @@ export const Header: React.FC = () => {
             <button
               type="button"
               onClick={() => setLocationModalOpen(true)}
-              className="hidden md:flex items-end gap-1.5 px-2.5 py-1.5 rounded-sm hover:outline hover:outline-1 hover:outline-white shrink-0 text-left max-w-[210px] cursor-pointer"
+              className="hidden md:flex items-center gap-1.5 h-10 px-2.5 rounded-md hover:bg-white/10 transition-colors shrink-0 text-left max-w-[195px] cursor-pointer"
             >
-              <MapPin size={17} className="text-white mb-0.5 shrink-0" />
+              <MapPin size={16} className="text-[#FF9900] shrink-0" />
               <span className="leading-tight whitespace-nowrap min-w-0">
-                <span className="block text-[11px] text-[#CCCCCC] truncate">
+                <span className="block text-[10px] text-[#CBD5E1] truncate">
                   {headerDeliverLine1}
                 </span>
-                <span className="block text-[13px] font-bold text-white truncate tabular-nums">
+                <span className="block text-[12px] font-semibold text-white truncate tabular-nums">
                   {headerDeliverLine2}
                 </span>
               </span>
@@ -198,7 +198,7 @@ export const Header: React.FC = () => {
             {/* Central Search Bar (Desktop & Tablet) */}
             <form
               onSubmit={handleSearchSubmit}
-              className="hidden sm:flex flex-1 min-w-0 h-10 rounded-md overflow-hidden focus-within:ring-2 focus-within:ring-[#FF9900] bg-white"
+              className="hidden sm:flex flex-1 min-w-0 h-10 rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-[#FF9900] bg-white"
             >
               <label htmlFor="pw-search-cat" className="sr-only">
                 Search category
@@ -207,7 +207,7 @@ export const Header: React.FC = () => {
                 id="pw-search-cat"
                 value={searchCategory}
                 onChange={(e) => setSearchCategory(e.target.value as Category)}
-                className="bg-[#E6E6E6] hover:bg-[#DADADA] text-[#333333] text-xs font-medium px-2.5 border-r border-[#CDCDCD] focus:outline-none cursor-pointer shrink-0 max-w-[130px]"
+                className="bg-[#E6E6E6] hover:bg-[#DADADA] text-[#333333] text-xs font-medium px-2.5 border-r border-[#CDCDCD] focus:outline-none cursor-pointer shrink-0 max-w-[125px]"
               >
                 {categoryNames.map((cat) => (
                   <option key={cat} value={cat}>
@@ -219,7 +219,7 @@ export const Header: React.FC = () => {
                 type="text"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                placeholder={`Search ${storeSettings.brandName} India — phones, headphones, linen shirts, books...`}
+                placeholder={`Search ${storeSettings.brandName} India...`}
                 className="flex-1 min-w-0 px-3 text-sm text-[#0F1111] placeholder-[#6B7280] focus:outline-none"
               />
               <button
@@ -227,176 +227,147 @@ export const Header: React.FC = () => {
                 aria-label={`Search ${storeSettings.brandName}`}
                 className="bg-[#FF9900] hover:bg-[#F3A847] text-[#131921] px-4 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
               >
-                <Search size={20} strokeWidth={2.3} />
+                <Search size={19} strokeWidth={2.3} />
               </button>
             </form>
 
             {/* Right Controls */}
-            <div className="flex items-center gap-1 sm:gap-2 ml-auto shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 ml-auto shrink-0">
               {isAdmin && (
                 <button
                   type="button"
                   onClick={navigateToAdmin}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#FF9900] hover:bg-[#F3A847] text-[#131921] text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-lg bg-[#FF9900] hover:bg-[#F3A847] text-[#131921] text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
-                  <ShieldCheck size={14} />
+                  <ShieldCheck size={14} className="shrink-0" />
                   <span className="hidden sm:inline">Admin Panel</span>
                   <span className="sm:hidden">Admin</span>
                 </button>
               )}
-              {/* Account & Lists Dropdown */}
-              <div className="relative" ref={accountRef}>
-                <button
-                  type="button"
-                  onClick={() => setAccountOpen((prev) => !prev)}
-                  className="px-2.5 py-1.5 rounded-sm hover:outline hover:outline-1 hover:outline-white text-left flex items-end gap-1 whitespace-nowrap"
-                >
-                  <span className="leading-tight">
-                    <span className="block text-[11px] text-[#CCCCCC]">
-                      Hello,{' '}
-                      {user.isSignedIn
-                        ? user.name.trim().split(' ')[0] || 'Account'
-                        : 'Sign in'}
+
+              {/* Clean Sign In / Account Control */}
+              {user.isSignedIn ? (
+                <div className="relative shrink-0" ref={accountRef}>
+                  <button
+                    type="button"
+                    onClick={() => setAccountOpen((prev) => !prev)}
+                    aria-expanded={isAccountOpen}
+                    aria-haspopup="menu"
+                    className="inline-flex items-center gap-2 h-9 pl-1.5 pr-2.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer"
+                  >
+                    <UserAvatar
+                      name={user.name}
+                      email={user.email}
+                      photoURL={user.photoURL}
+                      size="xs"
+                      tone="light"
+                    />
+                    <span className="max-w-[96px] sm:max-w-[120px] truncate">
+                      Hi, {user.name.trim().split(' ')[0] || 'Account'}
                     </span>
-                    <span className="hidden sm:flex items-center gap-0.5 text-[13px] font-bold text-white">
-                      {user.isSignedIn ? 'Account' : 'Account & Lists'} <ChevronDown size={13} />
-                    </span>
-                    <span className="sm:hidden text-[12px] font-bold text-white">Account</span>
-                  </span>
-                </button>
+                    <ChevronDown
+                      size={13}
+                      className={`text-white/75 shrink-0 transition-transform duration-150 ${
+                        isAccountOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
 
-                {isAccountOpen && (
-                  <div className="absolute right-0 top-full mt-1.5 w-60 bg-white text-[#0F1111] rounded-lg shadow-xl border border-[#E5E7EB] p-3 z-50 animate-pw-fade-in">
-                    {user.isSignedIn ? (
-                      <>
-                        <div className="flex items-center gap-2.5 px-1.5 pb-3 border-b border-[#F3F4F6]">
-                          <UserAvatar
-                            name={user.name}
-                            email={user.email}
-                            photoURL={user.photoURL}
-                            size="md"
-                          />
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-[#111827] truncate">
-                              {user.name}
-                            </p>
-                            <p className="text-xs text-[#6B7280] truncate">{user.email}</p>
-                          </div>
-                        </div>
-
-                        <div className="py-1.5 space-y-0.5 text-[13px]">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAccountOpen(false);
-                              navigateToAccount(undefined, 'overview');
-                            }}
-                            className="w-full flex items-center gap-2.5 px-2 py-2 rounded-md hover:bg-[#F3F4F6] text-[#1F2937] font-medium text-left transition-colors cursor-pointer"
-                          >
-                            <User size={15} className="text-[#6B7280]" /> My Account
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAccountOpen(false);
-                              navigateToAccount(undefined, 'orders');
-                            }}
-                            className="w-full flex items-center gap-2.5 px-2 py-2 rounded-md hover:bg-[#F3F4F6] text-[#1F2937] font-medium text-left transition-colors cursor-pointer"
-                          >
-                            <Package size={15} className="text-[#6B7280]" /> My Orders
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAccountOpen(false);
-                              navigateToAccount(undefined, 'addresses');
-                            }}
-                            className="w-full flex items-center gap-2.5 px-2 py-2 rounded-md hover:bg-[#F3F4F6] text-[#1F2937] font-medium text-left transition-colors cursor-pointer"
-                          >
-                            <MapPin size={15} className="text-[#6B7280]" /> Saved Addresses
-                          </button>
-                          {isAdmin && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAccountOpen(false);
-                                navigateToAdmin();
-                              }}
-                              className="w-full flex items-center gap-2.5 px-2 py-2 rounded-md bg-[#FFF8EB] hover:bg-[#FFEFD0] text-[#131921] font-semibold text-left transition-colors cursor-pointer"
-                            >
-                              <ShieldCheck size={15} className="text-[#D97706]" /> Admin Panel
-                            </button>
-                          )}
-                        </div>
-
-                        <div className="pt-1.5 border-t border-[#F3F4F6]">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void signOut();
-                              setAccountOpen(false);
-                            }}
-                            className="w-full flex items-center gap-2.5 px-2 py-2 rounded-md hover:bg-[#FEF2F2] text-[#DC2626] text-[13px] font-medium text-left transition-colors cursor-pointer"
-                          >
-                            <LogOut size={15} /> Sign Out
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="p-1 space-y-2.5 text-center">
+                  {isAccountOpen && (
+                    <div
+                      role="menu"
+                      className="absolute right-0 top-full mt-2 w-56 bg-white text-[#111827] rounded-xl shadow-xl border border-[#E5E7EB] p-1.5 z-50 animate-pw-fade-in"
+                    >
+                      <div className="space-y-0.5 text-[13px]">
                         <button
                           type="button"
+                          role="menuitem"
                           onClick={() => {
                             setAccountOpen(false);
-                            navigateToAccount('signin');
+                            navigateToAccount(undefined, 'overview');
                           }}
-                          className="w-full py-2 px-4 rounded-md bg-[#131921] hover:bg-[#232F3E] text-sm font-semibold text-white transition-colors cursor-pointer"
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-[#F3F4F6] text-[#1F2937] font-medium text-left transition-colors cursor-pointer whitespace-nowrap"
                         >
-                          Sign in
+                          <User size={15} className="text-[#6B7280] shrink-0" /> My Account
                         </button>
-                        <p className="text-xs text-[#6B7280]">
-                          New to Pi Wave?{' '}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setAccountOpen(false);
+                            navigateToAccount(undefined, 'orders');
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-[#F3F4F6] text-[#1F2937] font-medium text-left transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Package size={15} className="text-[#6B7280] shrink-0" /> My Orders
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setAccountOpen(false);
+                            navigateToAccount(undefined, 'addresses');
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-[#F3F4F6] text-[#1F2937] font-medium text-left transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <MapPin size={15} className="text-[#6B7280] shrink-0" /> Saved Addresses
+                        </button>
+                        {isAdmin && (
                           <button
                             type="button"
+                            role="menuitem"
                             onClick={() => {
                               setAccountOpen(false);
-                              navigateToAccount('signup');
+                              navigateToAdmin();
                             }}
-                            className="text-[#131921] hover:text-[#FF9900] font-semibold hover:underline cursor-pointer"
+                            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg bg-[#FFF8EB] hover:bg-[#FFEFD0] text-[#131921] font-semibold text-left transition-colors cursor-pointer whitespace-nowrap"
                           >
-                            Create account
+                            <ShieldCheck size={15} className="text-[#D97706] shrink-0" /> Admin Panel
                           </button>
-                        </p>
+                        )}
                       </div>
-                    )}
-                  </div>
-                )}
-              </div>
 
-              {/* Returns & Orders */}
-              <button
-                type="button"
-                onClick={() => navigateToOrders()}
-                className="hidden lg:flex flex-col leading-tight px-2.5 py-1.5 rounded-sm hover:outline hover:outline-1 hover:outline-white whitespace-nowrap text-left cursor-pointer"
-              >
-                <span className="text-[11px] text-[#CCCCCC]">Returns</span>
-                <span className="text-[13px] font-bold text-white">& Orders</span>
-              </button>
+                      <div className="mt-1.5 pt-1.5 border-t border-[#F3F4F6]">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            void signOut();
+                            setAccountOpen(false);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-[#FEF2F2] text-[#DC2626] text-[13px] font-medium text-left transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <LogOut size={15} className="shrink-0" /> Sign Out
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => navigateToAccount('signin')}
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-white/20 hover:bg-white/10 text-white text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                >
+                  <User size={15} className="shrink-0" />
+                  <span>Sign in</span>
+                </button>
+              )}
 
               {/* Shopping Cart */}
               <button
                 type="button"
                 onClick={navigateToCart}
                 aria-label={`Shopping cart with ${cartCount} items`}
-                className="flex items-end gap-1.5 px-2.5 py-1.5 rounded-sm hover:outline hover:outline-1 hover:outline-white whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-md hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span className="relative inline-flex items-center">
-                  <ShoppingCart size={26} strokeWidth={1.8} />
-                  <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 rounded-full bg-[#FF9900] text-[#131921] text-xs font-extrabold flex items-center justify-center tabular-nums">
+                  <ShoppingCart size={22} strokeWidth={1.9} />
+                  <span className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF9900] text-[#131921] text-[11px] font-extrabold flex items-center justify-center tabular-nums">
                     {cartCount}
                   </span>
                 </span>
-                <span className="hidden sm:inline text-[13px] font-bold text-white mb-0.5">
+                <span className="hidden sm:inline text-[13px] font-semibold text-white">
                   Cart
                 </span>
               </button>

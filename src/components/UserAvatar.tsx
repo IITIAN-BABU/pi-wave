@@ -4,7 +4,8 @@ interface UserAvatarProps {
   name?: string;
   email?: string;
   photoURL?: string;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
+  tone?: 'dark' | 'light';
 }
 
 export const UserAvatar: React.FC<UserAvatarProps> = ({
@@ -12,6 +13,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   email,
   photoURL,
   size = 'md',
+  tone = 'dark',
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -20,7 +22,9 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   }, [photoURL]);
 
   const sizeClasses =
-    size === 'sm'
+    size === 'xs'
+      ? 'w-6 h-6 text-[11px]'
+      : size === 'sm'
       ? 'w-7 h-7 text-xs'
       : size === 'lg'
       ? 'w-11 h-11 text-lg'
@@ -35,7 +39,9 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
         alt={name ? `${name} profile` : 'User profile'}
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
-        className={`${sizeClasses} rounded-full object-cover border border-[#D5D9D9] bg-[#F3F4F6] shrink-0`}
+        className={`${sizeClasses} rounded-full object-cover ${
+          tone === 'light' ? 'border border-white/30' : 'border border-[#D5D9D9]'
+        } bg-[#F3F4F6] shrink-0`}
       />
     );
   }
@@ -43,7 +49,11 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   return (
     <span
       aria-hidden="true"
-      className={`${sizeClasses} rounded-full bg-[#131921] text-[#FF9900] flex items-center justify-center font-display font-bold shrink-0`}
+      className={`${sizeClasses} rounded-full ${
+        tone === 'light'
+          ? 'bg-[#FF9900] text-[#131921]'
+          : 'bg-[#131921] text-[#FF9900]'
+      } flex items-center justify-center font-display font-bold shrink-0`}
     >
       {initial}
     </span>
