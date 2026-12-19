@@ -1,10 +1,10 @@
-export type Category =
-  | 'All'
-  | 'Electronics'
-  | 'Mobiles'
-  | 'Fashion'
-  | 'Home & Kitchen'
-  | 'Books';
+export const ADMIN_EMAIL = 'rjmathematician0007@gmail.com';
+
+export function isAdminEmail(email?: string | null): boolean {
+  return Boolean(email && email.trim().toLowerCase() === ADMIN_EMAIL.toLowerCase());
+}
+
+export type Category = string;
 
 export type VisualKind =
   | 'photo'
@@ -51,12 +51,12 @@ export interface Product {
   title: string;
   shortTitle: string;
   brand: string;
-  category: Exclude<Category, 'All'>;
+  category: string;
   price: number;
   mrp: number;
   rating: number;
   reviewCount: number;
-  ratingBreakdown: [number, number, number, number, number]; // [5*, 4*, 3*, 2*, 1*] percentages
+  ratingBreakdown: [number, number, number, number, number];
   inStock: boolean;
   stockCount: number;
   fastDelivery: boolean;
@@ -87,7 +87,7 @@ export interface Product {
 }
 
 export interface CartItem {
-  key: string; // productId::color::size
+  key: string;
   productId: string;
   quantity: number;
   selectedColor: string;
@@ -117,11 +117,19 @@ export interface Address {
 
 export type PaymentMethod = 'upi' | 'card' | 'netbanking' | 'cod';
 
+export type OrderStatus =
+  | 'Pending'
+  | 'Confirmed'
+  | 'Preparing Dispatch'
+  | 'Shipped'
+  | 'Delivered'
+  | 'Cancelled';
+
 export interface Order {
   id: string;
   placedAt: string;
   deliveryEstimate: string;
-  status: 'Confirmed' | 'Preparing Dispatch' | 'Shipped' | 'Delivered';
+  status: OrderStatus;
   items: CartItem[];
   address: Address;
   paymentMethod: PaymentMethod;
@@ -130,6 +138,11 @@ export interface Order {
   discount: number;
   deliveryFee: number;
   total: number;
+  customerUid?: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  createdAt?: number;
 }
 
 export interface LocationInfo {
@@ -168,7 +181,8 @@ export type PageView =
   | { name: 'cart' }
   | { name: 'checkout' }
   | { name: 'orders'; highlightedOrderId?: string }
-  | { name: 'account'; initialTab?: 'signin' | 'signup' };
+  | { name: 'account'; initialTab?: 'signin' | 'signup' }
+  | { name: 'admin' };
 
 export interface HeroSlide {
   id: string;
@@ -177,9 +191,41 @@ export interface HeroSlide {
   subcopy: string;
   ctaLabel: string;
   imageUrl: string;
+  mobileImageUrl?: string;
   categoryTarget: Category;
   dealsOnly?: boolean;
   hasLeftMask?: boolean;
+  active?: boolean;
+  order?: number;
+}
+
+export interface StoreCategoryDoc {
+  id: string;
+  name: string;
+  iconUrl?: string;
+  active: boolean;
+  order: number;
+}
+
+export interface CouponDoc {
+  id: string;
+  code: string;
+  type: 'percent' | 'flat';
+  value: number;
+  minOrder: number;
+  maxDiscount?: number;
+  active: boolean;
+}
+
+export interface StoreSettingsDoc {
+  brandName: string;
+  announcementBar: string;
+  deliveryFee: number;
+  freeDeliveryThreshold: number;
+  supportPhone: string;
+  supportEmail: string;
+  maintenanceMode: boolean;
+  bannerAutoSlideSeconds: number;
 }
 
 export interface QuadCategoryCard {

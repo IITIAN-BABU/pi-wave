@@ -7,7 +7,6 @@ import {
   ShoppingCart,
   Trash2,
 } from 'lucide-react';
-import { getProductById } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import { formatINR, getDeliveryDateLabel } from '../utils/format';
 import { ProductVisual } from './ProductVisual';
@@ -19,6 +18,8 @@ export const CartPage: React.FC = () => {
     cartSubtotal,
     cartMrpTotal,
     deliveryFee,
+    freeDeliveryThreshold,
+    getProductById,
     savedForLater,
     updateCartQty,
     removeFromCart,
@@ -257,7 +258,7 @@ export const CartPage: React.FC = () => {
         {/* Right: Subtotal & Proceed to Buy Box */}
         <aside className="lg:col-span-3 lg:sticky lg:top-[116px]">
           <div className="bg-white border border-[#D5D9D9] rounded-sm p-5 space-y-4">
-            {cartSubtotal >= 499 ? (
+            {cartSubtotal >= freeDeliveryThreshold ? (
               <div className="flex items-start gap-2 text-xs text-[#007600] leading-snug">
                 <CheckCircle2 size={16} className="shrink-0 mt-0.5" />
                 <span>
@@ -266,7 +267,11 @@ export const CartPage: React.FC = () => {
               </div>
             ) : cart.length > 0 ? (
               <p className="text-xs text-[#565959]">
-                Add <span className="font-bold text-[#0F1111] tabular-nums">{formatINR(499 - cartSubtotal)}</span> more for FREE Delivery.
+                Add{' '}
+                <span className="font-bold text-[#0F1111] tabular-nums">
+                  {formatINR(freeDeliveryThreshold - cartSubtotal)}
+                </span>{' '}
+                more for FREE Delivery.
               </p>
             ) : null}
 

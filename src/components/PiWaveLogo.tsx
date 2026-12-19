@@ -3,9 +3,14 @@ import React from 'react';
 interface PiWaveLogoProps {
   variant?: 'light' | 'dark';
   size?: 'sm' | 'md' | 'lg';
+  brandName?: string;
 }
 
-export const PiWaveLogo: React.FC<PiWaveLogoProps> = ({ variant = 'light', size = 'md' }) => {
+export const PiWaveLogo: React.FC<PiWaveLogoProps> = ({
+  variant = 'light',
+  size = 'md',
+  brandName = 'Pi Wave',
+}) => {
   const textColor = variant === 'light' ? 'text-white' : 'text-[#131921]';
   const sizeClass =
     size === 'sm' ? 'text-lg' : size === 'lg' ? 'text-3xl' : 'text-[22px]';
@@ -16,7 +21,7 @@ export const PiWaveLogo: React.FC<PiWaveLogoProps> = ({ variant = 'light', size 
     <span className={`inline-flex flex-col items-start leading-none select-none whitespace-nowrap shrink-0 ${textColor}`}>
       <span className={`font-display font-extrabold tracking-tight flex items-baseline gap-0.5 ${sizeClass}`}>
         <span className="text-[#FF9900] font-bold">π</span>
-        <span>Pi Wave</span>
+        <span>{brandName}</span>
       </span>
       <svg
         width={waveWidth}

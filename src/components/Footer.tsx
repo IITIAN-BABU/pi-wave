@@ -1,9 +1,19 @@
 import React from 'react';
 import { useStore } from '../context/StoreContext';
+import { formatINR } from '../utils/format';
 import { PiWaveLogo } from './PiWaveLogo';
 
 export const Footer: React.FC = () => {
-  const { navigateToListing, navigateToOrders, navigateToAccount, navigateHome } = useStore();
+  const {
+    navigateToListing,
+    navigateToOrders,
+    navigateToAccount,
+    navigateHome,
+    storeSettings,
+    storeCategories,
+  } = useStore();
+
+  const activeCategories = storeCategories.filter((c) => c.active);
 
   return (
     <footer className="mt-10 text-white">
@@ -18,33 +28,21 @@ export const Footer: React.FC = () => {
       <div className="bg-[#232F3E] border-b border-white/10">
         <div className="max-w-[1200px] mx-auto px-6 py-10 grid grid-cols-2 sm:grid-cols-4 gap-8 text-sm">
           <div>
-            <h3 className="font-display font-bold text-white mb-3">Shop on Pi Wave</h3>
+            <h3 className="font-display font-bold text-white mb-3">
+              Shop on {storeSettings.brandName}
+            </h3>
             <ul className="space-y-2 text-[#DDDDDD] text-xs">
-              <li>
-                <button type="button" onClick={() => navigateToListing({ category: 'Electronics' })} className="hover:underline cursor-pointer">
-                  Electronics & Audio
-                </button>
-              </li>
-              <li>
-                <button type="button" onClick={() => navigateToListing({ category: 'Mobiles' })} className="hover:underline cursor-pointer">
-                  Mobiles & Tablets
-                </button>
-              </li>
-              <li>
-                <button type="button" onClick={() => navigateToListing({ category: 'Fashion' })} className="hover:underline cursor-pointer">
-                  Fashion & Everyday Carry
-                </button>
-              </li>
-              <li>
-                <button type="button" onClick={() => navigateToListing({ category: 'Home & Kitchen' })} className="hover:underline cursor-pointer">
-                  Home & Kitchen
-                </button>
-              </li>
-              <li>
-                <button type="button" onClick={() => navigateToListing({ category: 'Books' })} className="hover:underline cursor-pointer">
-                  Books & Literature
-                </button>
-              </li>
+              {activeCategories.slice(0, 6).map((cat) => (
+                <li key={cat.id}>
+                  <button
+                    type="button"
+                    onClick={() => navigateToListing({ category: cat.name })}
+                    className="hover:underline cursor-pointer text-left"
+                  >
+                    {cat.name}
+                  </button>
+                </li>
+              ))}
             </ul>
           </div>
 
@@ -63,7 +61,7 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <button type="button" onClick={() => navigateToListing({ dealsOnly: true })} className="hover:underline cursor-pointer">
-                  Today's Deals
+                  Today&apos;s Deals
                 </button>
               </li>
               <li>
@@ -77,9 +75,15 @@ export const Footer: React.FC = () => {
           <div>
             <h3 className="font-display font-bold text-white mb-3">Customer Care</h3>
             <ul className="space-y-2 text-[#DDDDDD] text-xs">
-              <li><span>Free Delivery on orders ₹499+</span></li>
-              <li><span>14-Day Easy Returns & Exchanges</span></li>
-              <li><span>UPI, Cards, Net Banking & COD</span></li>
+              <li>
+                <span>
+                  {storeSettings.freeDeliveryThreshold > 0
+                    ? `Free Delivery on orders ${formatINR(storeSettings.freeDeliveryThreshold)}+`
+                    : 'Free Delivery on all orders'}
+                </span>
+              </li>
+              <li><span>14-Day Easy Returns &amp; Exchanges</span></li>
+              <li><span>UPI, Cards, Net Banking &amp; COD</span></li>
               <li><span>100% Purchase Protection</span></li>
             </ul>
           </div>
@@ -89,8 +93,12 @@ export const Footer: React.FC = () => {
             <ul className="space-y-2 text-[#DDDDDD] text-xs">
               <li><span>Serving 19,000+ Indian Pincodes</span></li>
               <li><span>Prices inclusive of applicable GST</span></li>
-              <li><span>Currency: Indian Rupee (₹ / INR)</span></li>
-              <li><span>Support: care@piwave.in</span></li>
+              {storeSettings.supportEmail && (
+                <li><span>Email: {storeSettings.supportEmail}</span></li>
+              )}
+              {storeSettings.supportPhone && (
+                <li className="tabular-nums"><span>Phone: {storeSettings.supportPhone}</span></li>
+              )}
             </ul>
           </div>
         </div>
@@ -99,10 +107,10 @@ export const Footer: React.FC = () => {
       <div className="bg-[#131921] py-7 px-4">
         <div className="max-w-[1200px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <button type="button" onClick={navigateHome} className="cursor-pointer">
-            <PiWaveLogo variant="light" size="sm" />
+            <PiWaveLogo variant="light" size="sm" brandName={storeSettings.brandName} />
           </button>
           <p className="text-xs text-[#CCCCCC] text-center sm:text-right">
-            India · English · INR (₹) — © 2026 Pi Wave Retail India Pvt. Ltd.
+            India · English · INR (₹) — © 2026 {storeSettings.brandName} Retail India Pvt. Ltd.
           </p>
         </div>
       </div>

@@ -5,11 +5,12 @@ import {
   Menu,
   Package,
   Search,
+  ShieldCheck,
   ShoppingCart,
   User,
   X,
 } from 'lucide-react';
-import { CATEGORIES, POPULAR_LOCATIONS } from '../data/catalog';
+import { POPULAR_LOCATIONS } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import type { Category } from '../types';
 import { PiWaveLogo } from './PiWaveLogo';
@@ -21,6 +22,11 @@ export const Header: React.FC = () => {
     navigateToCart,
     navigateToOrders,
     navigateToAccount,
+    navigateToAdmin,
+    isAdmin,
+    categoryNames,
+    storeCategories,
+    storeSettings,
     filters,
     cartCount,
     location,
@@ -36,6 +42,7 @@ export const Header: React.FC = () => {
   const [searchText, setSearchText] = useState(filters.query);
   const [searchCategory, setSearchCategory] = useState<Category>(filters.category);
   const [isAccountOpen, setAccountOpen] = useState(false);
+  const [dismissedAnnouncement, setDismissedAnnouncement] = useState('');
   const [customCity, setCustomCity] = useState('');
   const [customPincode, setCustomPincode] = useState('');
   const [pincodeError, setPincodeError] = useState('');
@@ -82,20 +89,42 @@ export const Header: React.FC = () => {
     setLocationModalOpen(false);
   };
 
+  const activeCategories = storeCategories.filter((c) => c.active);
   const subNavItems: { label: string; action: () => void }[] = [
     { label: 'Best Sellers', action: () => navigateToListing({ bestSellersOnly: true }) },
-    { label: 'Mobiles', action: () => navigateToListing({ category: 'Mobiles' }) },
     { label: "Today's Deals", action: () => navigateToListing({ dealsOnly: true }) },
-    { label: 'Electronics', action: () => navigateToListing({ category: 'Electronics' }) },
-    { label: 'Home & Kitchen', action: () => navigateToListing({ category: 'Home & Kitchen' }) },
-    { label: 'Fashion', action: () => navigateToListing({ category: 'Fashion' }) },
-    { label: 'Books', action: () => navigateToListing({ category: 'Books' }) },
+    ...activeCategories.map((cat) => ({
+      label: cat.name,
+      action: () => navigateToListing({ category: cat.name }),
+    })),
     { label: 'Customer Service', action: () => navigateToAccount() },
   ];
+
+  const announcementText = storeSettings.announcementBar?.trim() || '';
+  const showAnnouncement = Boolean(
+    announcementText && dismissedAnnouncement !== announcementText
+  );
 
   return (
     <>
       <header className="w-full sticky top-0 z-40 shadow-sm">
+        {/* Live Store Announcement Bar */}
+        {showAnnouncement && (
+          <div className="bg-[#232F3E] text-white border-b border-white/10">
+            <div className="max-w-[1440px] mx-auto px-3 sm:px-4 py-1.5 flex items-center justify-center gap-3 text-[11px] sm:text-xs font-medium">
+              <span className="truncate text-center text-[#FDE68A]">{announcementText}</span>
+              <button
+                type="button"
+                onClick={() => setDismissedAnnouncement(announcementText)}
+                aria-label="Dismiss announcement"
+                className="text-white/70 hover:text-white shrink-0 cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Primary Deep Navy Header */}
         <div className="bg-[#131921] text-white">
           <div className="max-w-[1440px] mx-auto px-3 sm:px-4 h-16 flex items-center gap-2 sm:gap-4">
@@ -114,9 +143,9 @@ export const Header: React.FC = () => {
               type="button"
               onClick={navigateHome}
               className="px-2 py-1 rounded-sm hover:outline hover:outline-1 hover:outline-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF9900] shrink-0"
-              aria-label="Pi Wave Home"
+              aria-label={`${storeSettings.brandName} Home`}
             >
-              <PiWaveLogo variant="light" size="md" />
+              <PiWaveLogo variant="light" size="md" brandName={storeSettings.brandName} />
             </button>
 
             {/* Deliver to Location Selector */}
@@ -148,7 +177,7 @@ export const Header: React.FC = () => {
                 onChange={(e) => setSearchCategory(e.target.value as Category)}
                 className="bg-[#E6E6E6] hover:bg-[#DADADA] text-[#333333] text-xs font-medium px-2.5 border-r border-[#CDCDCD] focus:outline-none cursor-pointer shrink-0 max-w-[130px]"
               >
-                {CATEGORIES.map((cat) => (
+                {categoryNames.map((cat) => (
                   <option key={cat} value={cat}>
                     {cat}
                   </option>
@@ -158,12 +187,12 @@ export const Header: React.FC = () => {
                 type="text"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                placeholder="Search Pi Wave India — phones, headphones, linen shirts, books..."
+                placeholder={`Search ${storeSettings.brandName} India — phones, headphones, linen shirts, books...`}
                 className="flex-1 min-w-0 px-3 text-sm text-[#0F1111] placeholder-[#6B7280] focus:outline-none"
               />
               <button
                 type="submit"
-                aria-label="Search Pi Wave"
+                aria-label={`Search ${storeSettings.brandName}`}
                 className="bg-[#FF9900] hover:bg-[#F3A847] text-[#131921] px-4 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
               >
                 <Search size={20} strokeWidth={2.3} />
@@ -172,6 +201,15 @@ export const Header: React.FC = () => {
 
             {/* Right Controls */}
             <div className="flex items-center gap-1 sm:gap-2 ml-auto shrink-0">
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={navigateToAdmin}
+                  className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#FF9900] hover:bg-[#F3A847] text-[#131921] text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                >
+                  <ShieldCheck size={14} /> Admin Panel
+                </button>
+              )}
               {/* Account & Lists Dropdown */}
               <div className="relative" ref={accountRef}>
                 <button
@@ -255,6 +293,18 @@ export const Header: React.FC = () => {
                       >
                         <User size={15} className="text-[#565959]" /> Saved Addresses
                       </button>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAccountOpen(false);
+                            navigateToAdmin();
+                          }}
+                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded bg-[#FFF8EB] hover:bg-[#FFEFD0] text-[#131921] font-semibold text-left cursor-pointer"
+                        >
+                          <ShieldCheck size={15} className="text-[#D97706]" /> Admin Panel
+                        </button>
+                      )}
                       {user.isSignedIn && (
                         <button
                           type="button"
@@ -389,7 +439,7 @@ export const Header: React.FC = () => {
               <div>
                 <h3 className="font-display font-bold text-[#0F1111] mb-2">Shop by Category</h3>
                 <ul className="space-y-1">
-                  {CATEGORIES.map((cat) => (
+                  {categoryNames.map((cat) => (
                     <li key={cat}>
                       <button
                         type="button"
@@ -455,6 +505,17 @@ export const Header: React.FC = () => {
                       Shopping Cart ({cartCount})
                     </button>
                   </li>
+                  {isAdmin && (
+                    <li>
+                      <button
+                        type="button"
+                        onClick={navigateToAdmin}
+                        className="w-full flex items-center gap-2 text-left py-2 px-2 rounded bg-[#FFF8EB] hover:bg-[#FFEFD0] text-[#131921] font-bold cursor-pointer mt-1"
+                      >
+                        <ShieldCheck size={15} className="text-[#D97706]" /> Admin Panel
+                      </button>
+                    </li>
+                  )}
                 </ul>
               </div>
             </div>

@@ -20,6 +20,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   setDoc,
 } from 'firebase/firestore';
@@ -28,13 +29,22 @@ import {
   DEFAULT_ADDRESSES,
   POPULAR_LOCATIONS,
   PRODUCTS,
-  getProductById,
 } from '../data/catalog';
+import {
+  DEFAULT_BANNER_DOCS,
+  DEFAULT_CATEGORY_DOCS,
+  DEFAULT_COUPONS,
+  DEFAULT_STORE_SETTINGS,
+  stripUndefined,
+} from '../data/defaults';
+import { isAdminEmail } from '../types';
 import type {
   Address,
   CartItem,
   Category,
+  CouponDoc,
   FilterState,
+  HeroSlide,
   LocationInfo,
   Order,
   PageView,
@@ -42,6 +52,8 @@ import type {
   Product,
   ProductReview,
   SavedItem,
+  StoreCategoryDoc,
+  StoreSettingsDoc,
   UserProfile,
 } from '../types';
 import { buildCartKey, generateOrderId, getFullDeliveryDate } from '../utils/format';
@@ -77,10 +89,6 @@ const DEFAULT_FILTER: FilterState = {
   dealsOnly: false,
   bestSellersOnly: false,
 };
-
-function stripUndefined<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
-}
 
 function createInitialPersistedState(): PersistedState {
   return {
@@ -122,7 +130,6 @@ function loadState(): PersistedState {
           ? parsed.addresses
           : fallback.addresses,
       location: parsed.location?.city ? parsed.location : fallback.location,
-      // Restore cached auth identity to avoid header flicker until onAuthStateChanged reconciles
       user:
         parsed.user && parsed.user.isSignedIn && parsed.user.email
           ? parsed.user
@@ -177,7 +184,6 @@ function mergeAddresses(cloudAddresses: Address[], guestAddresses: Address[]): A
   const seen = new Set(cloudAddresses.map((a) => `${a.line1.trim().toLowerCase()}::${a.pincode}`));
   const merged = [...cloudAddresses];
   for (const addr of guestAddresses) {
-    // Skip built-in sample defaults when user already has saved cloud addresses
     if (addr.id === 'addr-1' || addr.id === 'addr-2') continue;
     const sig = `${addr.line1.trim().toLowerCase()}::${addr.pincode}`;
     if (!seen.has(sig)) {
@@ -219,10 +225,6 @@ export function formatFirebaseAuthError(error: unknown): string {
   }
 }
 
-interface FirestoreOrderDoc extends Order {
-  createdAt?: number;
-}
-
 interface StoreContextValue {
   view: PageView;
   navigateHome: () => void;
@@ -232,18 +234,32 @@ interface StoreContextValue {
   navigateToCheckout: () => void;
   navigateToOrders: (highlightedOrderId?: string) => void;
   navigateToAccount: (initialTab?: 'signin' | 'signup') => void;
+  navigateToAdmin: () => void;
 
   filters: FilterState;
   updateFilters: (patch: Partial<FilterState>) => void;
   resetFilters: () => void;
   allProducts: Product[];
+  cloudProductsLoaded: boolean;
+  hasCloudProducts: boolean;
+  storeCategories: StoreCategoryDoc[];
+  hasCloudCategories: boolean;
+  categoryNames: Category[];
+  heroSlides: HeroSlide[];
+  allBanners: HeroSlide[];
+  hasCloudBanners: boolean;
+  coupons: CouponDoc[];
+  hasCloudCoupons: boolean;
+  storeSettings: StoreSettingsDoc;
   filteredProducts: Product[];
+  getProductById: (productId: string) => Product | undefined;
 
   cart: CartItem[];
   cartCount: number;
   cartSubtotal: number;
   cartMrpTotal: number;
   deliveryFee: number;
+  freeDeliveryThreshold: number;
   savedForLater: SavedItem[];
   addToCart: (
     productId: string,
@@ -277,6 +293,7 @@ interface StoreContextValue {
   location: LocationInfo;
   setLocation: (location: LocationInfo) => void;
   user: UserProfile;
+  isAdmin: boolean;
   authReady: boolean;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (
@@ -297,6 +314,7 @@ interface StoreContextValue {
   getProductWithReviews: (productId: string) => Product | undefined;
 
   toast: ToastMessage | null;
+  showToast: (text: string, actionLabel?: string, onAction?: () => void) => void;
   dismissToast: () => void;
   isLocationModalOpen: boolean;
   setLocationModalOpen: (open: boolean) => void;
@@ -315,15 +333,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isMobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authReady, setAuthReady] = useState(false);
 
+  // Live Firestore storefront collections (fall back gracefully to local seed data if empty)
+  const [cloudProducts, setCloudProducts] = useState<Product[]>([]);
+  const [cloudProductsLoaded, setCloudProductsLoaded] = useState(false);
+  const [cloudCategories, setCloudCategories] = useState<StoreCategoryDoc[]>([]);
+  const [cloudBanners, setCloudBanners] = useState<HeroSlide[]>([]);
+  const [cloudCoupons, setCloudCoupons] = useState<CouponDoc[]>([]);
+  const [storeSettings, setStoreSettings] = useState<StoreSettingsDoc>(DEFAULT_STORE_SETTINGS);
+
   const persistedRef = useRef(persisted);
   persistedRef.current = persisted;
 
-  // Holds the UID only after initial Firestore hydration completes so we never overwrite cloud data prematurely
   const hydratedUidRef = useRef<string | null>(null);
   const pendingSignupProfileRef = useRef<{ name: string; phone: string } | null>(null);
   const syncTimerRef = useRef<number | null>(null);
 
-  // Persist guest & cached state to localStorage
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
@@ -332,7 +356,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [persisted]);
 
-  // Dismiss toast automatically
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 3200);
@@ -342,6 +365,179 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const showToast = (text: string, actionLabel?: string, onAction?: () => void) => {
     setToast({ id: Date.now(), text, actionLabel, onAction });
   };
+
+  // Subscribe to public storefront collections in Firestore (with graceful fallbacks)
+  useEffect(() => {
+    const unsubProducts = onSnapshot(
+      collection(db, 'products'),
+      (snap) => {
+        const list: Product[] = snap.docs.map((d) => {
+          const data = d.data() as Partial<Product>;
+          return {
+            id: d.id,
+            sku: data.sku || `PW-${d.id.slice(0, 6).toUpperCase()}`,
+            title: data.title || 'Untitled Product',
+            shortTitle: data.shortTitle || data.title || 'Product',
+            brand: data.brand || 'Pi Wave',
+            category: data.category || 'Electronics',
+            price: Number(data.price ?? 0),
+            mrp: Number(data.mrp ?? data.price ?? 0),
+            rating: Number(data.rating ?? 4.5),
+            reviewCount: Number(data.reviewCount ?? 0),
+            ratingBreakdown: Array.isArray(data.ratingBreakdown) && data.ratingBreakdown.length === 5
+              ? (data.ratingBreakdown as [number, number, number, number, number])
+              : [70, 18, 7, 3, 2],
+            inStock: data.inStock !== false,
+            stockCount: Number(data.stockCount ?? 10),
+            fastDelivery: data.fastDelivery !== false,
+            deliveryDays: Number(data.deliveryDays ?? 2),
+            badge: data.badge,
+            visualKind: data.visualKind || 'photo',
+            imageUrl: data.imageUrl || '',
+            galleryAngles:
+              Array.isArray(data.galleryAngles) && data.galleryAngles.length > 0
+                ? data.galleryAngles
+                : [{ label: 'Front View', filterClass: '' }],
+            colors:
+              Array.isArray(data.colors) && data.colors.length > 0
+                ? data.colors
+                : [{ name: 'Default', hex: '#232F3E', priceDelta: 0 }],
+            sizes: Array.isArray(data.sizes) ? data.sizes : undefined,
+            highlights: Array.isArray(data.highlights) ? data.highlights : [],
+            description: data.description || '',
+            specs: data.specs && typeof data.specs === 'object' ? data.specs : {},
+            bankOffers: Array.isArray(data.bankOffers)
+              ? data.bankOffers
+              : ['10% Instant Discount on HDFC & ICICI Bank Cards.'],
+            emiMonthly: Number(data.emiMonthly ?? Math.max(1, Math.round(Number(data.price ?? 0) / 12))),
+            reviews: Array.isArray(data.reviews) ? data.reviews : [],
+            isTodaysDeal: Boolean(data.isTodaysDeal),
+            isBestSeller: Boolean(data.isBestSeller),
+            isTrending: Boolean(data.isTrending),
+            bookMeta: data.bookMeta,
+          };
+        });
+        setCloudProducts(list);
+        setCloudProductsLoaded(true);
+      },
+      (err) => {
+        console.warn('Firestore products read unavailable; using local catalog fallback:', err.message);
+        setCloudProductsLoaded(true);
+      }
+    );
+
+    const unsubCategories = onSnapshot(
+      collection(db, 'categories'),
+      (snap) => {
+        const list: StoreCategoryDoc[] = snap.docs
+          .map((d) => {
+            const data = d.data() as Partial<StoreCategoryDoc>;
+            return {
+              id: d.id,
+              name: data.name || 'Category',
+              iconUrl: data.iconUrl || '',
+              active: data.active !== false,
+              order: Number(data.order ?? 99),
+            };
+          })
+          .sort((a, b) => a.order - b.order);
+        setCloudCategories(list);
+      },
+      (err) => {
+        console.warn('Firestore categories read unavailable; using defaults:', err.message);
+      }
+    );
+
+    const unsubBanners = onSnapshot(
+      collection(db, 'banners'),
+      (snap) => {
+        const list: HeroSlide[] = snap.docs
+          .map((d) => {
+            const data = d.data() as Partial<HeroSlide>;
+            return {
+              id: d.id,
+              eyebrow: data.eyebrow || '',
+              headline: data.headline || 'Featured Offer',
+              subcopy: data.subcopy || '',
+              ctaLabel: data.ctaLabel || 'Shop Now',
+              imageUrl: data.imageUrl || '',
+              mobileImageUrl: data.mobileImageUrl || '',
+              categoryTarget: data.categoryTarget || 'All',
+              dealsOnly: Boolean(data.dealsOnly),
+              hasLeftMask: data.hasLeftMask !== false,
+              active: data.active !== false,
+              order: Number(data.order ?? 99),
+            };
+          })
+          .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+        setCloudBanners(list);
+      },
+      (err) => {
+        console.warn('Firestore banners read unavailable; using defaults:', err.message);
+      }
+    );
+
+    const unsubCoupons = onSnapshot(
+      collection(db, 'coupons'),
+      (snap) => {
+        const list: CouponDoc[] = snap.docs.map((d) => {
+          const data = d.data() as Partial<CouponDoc>;
+          return {
+            id: d.id,
+            code: String(data.code || '').toUpperCase(),
+            type: data.type === 'flat' ? 'flat' : 'percent',
+            value: Number(data.value ?? 0),
+            minOrder: Number(data.minOrder ?? 0),
+            maxDiscount: data.maxDiscount ? Number(data.maxDiscount) : undefined,
+            active: data.active !== false,
+          };
+        });
+        setCloudCoupons(list);
+      },
+      (err) => {
+        console.warn('Firestore coupons read unavailable; using defaults:', err.message);
+      }
+    );
+
+    const unsubSettings = onSnapshot(
+      doc(db, 'settings', 'store'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as Partial<StoreSettingsDoc>;
+          setStoreSettings({
+            brandName: data.brandName || DEFAULT_STORE_SETTINGS.brandName,
+            announcementBar: data.announcementBar ?? DEFAULT_STORE_SETTINGS.announcementBar,
+            deliveryFee:
+              typeof data.deliveryFee === 'number'
+                ? data.deliveryFee
+                : DEFAULT_STORE_SETTINGS.deliveryFee,
+            freeDeliveryThreshold:
+              typeof data.freeDeliveryThreshold === 'number'
+                ? data.freeDeliveryThreshold
+                : DEFAULT_STORE_SETTINGS.freeDeliveryThreshold,
+            supportPhone: data.supportPhone || DEFAULT_STORE_SETTINGS.supportPhone,
+            supportEmail: data.supportEmail || DEFAULT_STORE_SETTINGS.supportEmail,
+            maintenanceMode: Boolean(data.maintenanceMode),
+            bannerAutoSlideSeconds:
+              typeof data.bannerAutoSlideSeconds === 'number' && data.bannerAutoSlideSeconds >= 2
+                ? data.bannerAutoSlideSeconds
+                : DEFAULT_STORE_SETTINGS.bannerAutoSlideSeconds,
+          });
+        }
+      },
+      (err) => {
+        console.warn('Firestore store settings unavailable; using defaults:', err.message);
+      }
+    );
+
+    return () => {
+      unsubProducts();
+      unsubCategories();
+      unsubBanners();
+      unsubCoupons();
+      unsubSettings();
+    };
+  }, []);
 
   // Subscribe to Firebase Auth and hydrate/merge Firestore state on login
   useEffect(() => {
@@ -363,7 +559,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         fbUser.displayName ||
         (fbUser.email ? fbUser.email.split('@')[0] : 'Pi Wave Member');
 
-      // Immediately reflect authenticated identity in UI
       setPersisted((prev) => ({
         ...prev,
         user: {
@@ -371,6 +566,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           name: fallbackName,
           email: fbUser.email || prev.user.email,
           phone: pendingProfile?.phone || prev.user.phone || '',
+          role: isAdminEmail(fbUser.email) ? 'admin' : 'customer',
           isSignedIn: true,
         },
       }));
@@ -414,13 +610,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           guestSnapshot.addresses
         );
 
-        const cloudOrders: FirestoreOrderDoc[] = ordersSnap.docs.map((d) => ({
-          ...(d.data() as FirestoreOrderDoc),
+        const cloudOrders: Order[] = ordersSnap.docs.map((d) => ({
+          ...(d.data() as Order),
           id: d.id,
         }));
         cloudOrders.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
 
-        // Preserve any guest order created before sign-in if not already in cloud
         const cloudOrderIds = new Set(cloudOrders.map((o) => o.id));
         const newGuestOrders = guestSnapshot.orders.filter(
           (o) => !cloudOrderIds.has(o.id)
@@ -433,6 +628,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           pendingProfile?.phone || cloudData.phone || guestSnapshot.user.phone || '';
         const resolvedLocation =
           cloudData.location?.city ? cloudData.location : guestSnapshot.location;
+        const resolvedRole: 'customer' | 'admin' = isAdminEmail(fbUser.email)
+          ? 'admin'
+          : cloudData.role || 'customer';
 
         pendingSignupProfileRef.current = null;
 
@@ -448,12 +646,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             name: resolvedName,
             email: fbUser.email || cloudData.email || '',
             phone: resolvedPhone,
-            role: cloudData.role || 'customer',
+            role: resolvedRole,
             isSignedIn: true,
           },
         }));
 
-        // Persist merged state back to users/{uid} without clobbering existing createdAt
         await setDoc(
           userDocRef,
           stripUndefined({
@@ -461,7 +658,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             name: resolvedName,
             email: fbUser.email || cloudData.email || '',
             phone: resolvedPhone,
-            role: cloudData.role || 'customer',
+            role: resolvedRole,
             createdAt: cloudData.createdAt || Date.now(),
             cart: mergedCart,
             savedForLater: mergedSaved,
@@ -472,15 +669,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           { merge: true }
         );
 
-        // Upload any guest orders placed prior to logging in
         for (const guestOrder of newGuestOrders) {
-          await setDoc(
-            doc(db, 'users', uid, 'orders', guestOrder.id),
-            stripUndefined({
-              ...guestOrder,
-              createdAt: Date.now(),
-            })
-          );
+          const orderPayload = stripUndefined({
+            ...guestOrder,
+            customerUid: uid,
+            customerName: resolvedName,
+            customerEmail: fbUser.email || '',
+            customerPhone: guestOrder.address.phone || resolvedPhone,
+            createdAt: guestOrder.createdAt || Date.now(),
+          });
+          await setDoc(doc(db, 'users', uid, 'orders', guestOrder.id), orderPayload);
+          setDoc(doc(db, 'orders', guestOrder.id), orderPayload, { merge: true }).catch(() => {});
         }
 
         hydratedUidRef.current = uid;
@@ -596,6 +795,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     scrollToTop();
   };
 
+  const navigateToAdmin = () => {
+    setView({ name: 'admin' });
+    setMobileMenuOpen(false);
+    scrollToTop();
+  };
+
   const updateFilters = (patch: Partial<FilterState>) => {
     setFilters((prev) => ({ ...prev, ...patch }));
   };
@@ -607,8 +812,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }));
   };
 
+  const baseProducts = cloudProducts.length > 0 ? cloudProducts : PRODUCTS;
+  const storeCategories =
+    cloudCategories.length > 0 ? cloudCategories : DEFAULT_CATEGORY_DOCS;
+  const allBanners = cloudBanners.length > 0 ? cloudBanners : DEFAULT_BANNER_DOCS;
+  const heroSlides = useMemo(() => {
+    const active = allBanners.filter((b) => b.active !== false);
+    return active.length > 0 ? active : DEFAULT_BANNER_DOCS;
+  }, [allBanners]);
+  const coupons = cloudCoupons.length > 0 ? cloudCoupons : DEFAULT_COUPONS;
+
+  const categoryNames = useMemo<Category[]>(() => {
+    const activeNames = storeCategories
+      .filter((c) => c.active !== false)
+      .map((c) => c.name);
+    return ['All', ...activeNames];
+  }, [storeCategories]);
+
   const allProducts = useMemo<Product[]>(() => {
-    return PRODUCTS.map((p) => {
+    return baseProducts.map((p) => {
       const extras = persisted.customReviews[p.id];
       if (!extras || extras.length === 0) return p;
       const mergedReviews = [...extras, ...p.reviews];
@@ -623,7 +845,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         reviews: mergedReviews,
       };
     });
-  }, [persisted.customReviews]);
+  }, [baseProducts, persisted.customReviews]);
+
+  const getProductByIdLive = (productId: string): Product | undefined => {
+    return allProducts.find((p) => p.id === productId);
+  };
 
   const getProductWithReviews = (productId: string): Product | undefined => {
     return allProducts.find((p) => p.id === productId);
@@ -670,7 +896,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     selectedSize?: string,
     openCartAfter = false
   ) => {
-    const product = getProductById(productId);
+    const product = getProductByIdLive(productId);
     if (!product) return;
     const color = selectedColor ?? product.colors[0]?.name ?? 'Standard';
     const colorObj = product.colors.find((c) => c.name === color);
@@ -713,7 +939,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     selectedColor?: string,
     selectedSize?: string
   ) => {
-    const product = getProductById(productId);
+    const product = getProductByIdLive(productId);
     if (!product) return;
     const color = selectedColor ?? product.colors[0]?.name ?? 'Standard';
     const colorObj = product.colors.find((c) => c.name === color);
@@ -827,13 +1053,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const cartMrpTotal = useMemo(
     () =>
       persisted.cart.reduce((sum, item) => {
-        const product = getProductById(item.productId);
+        const product = getProductByIdLive(item.productId);
         return sum + (product?.mrp ?? item.unitPrice) * item.quantity;
       }, 0),
-    [persisted.cart]
+    [persisted.cart, allProducts]
   );
 
-  const deliveryFee = cartSubtotal === 0 || cartSubtotal >= 499 ? 0 : 49;
+  const freeDeliveryThreshold = storeSettings.freeDeliveryThreshold;
+  const deliveryFee =
+    cartSubtotal === 0 || cartSubtotal >= freeDeliveryThreshold
+      ? 0
+      : storeSettings.deliveryFee;
 
   const addAddress = (address: Omit<Address, 'id'>): Address => {
     const created: Address = { ...address, id: `addr-${Date.now()}` };
@@ -852,9 +1082,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     promoDiscount = 0
   ): Order => {
     const subtotal = cartSubtotal;
-    const fee = subtotal >= 499 ? 0 : 49;
+    const fee = subtotal >= freeDeliveryThreshold ? 0 : storeSettings.deliveryFee;
     const discount = Math.min(subtotal, promoDiscount);
     const total = Math.max(0, subtotal - discount + fee);
+    const createdAt = Date.now();
+    const currentUid = persisted.user.isSignedIn ? persisted.user.uid : undefined;
+
     const order: Order = {
       id: generateOrderId(),
       placedAt: new Date().toLocaleDateString('en-IN', {
@@ -863,7 +1096,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         year: 'numeric',
       }),
       deliveryEstimate: `Arriving ${getFullDeliveryDate(2)}`,
-      status: 'Confirmed',
+      status: 'Pending',
       items: [...persisted.cart],
       address,
       paymentMethod,
@@ -872,9 +1105,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       discount,
       deliveryFee: fee,
       total,
+      customerUid: currentUid,
+      customerName: persisted.user.name || address.fullName,
+      customerEmail: persisted.user.email || '',
+      customerPhone: address.phone || persisted.user.phone || '',
+      createdAt,
     };
-
-    const currentUid = persisted.user.isSignedIn ? persisted.user.uid : undefined;
 
     setPersisted((prev) => ({
       ...prev,
@@ -882,15 +1118,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       orders: [order, ...prev.orders],
     }));
 
+    const payload = stripUndefined(order);
+
+    // Save to global orders collection for Admin Orders Manager
+    setDoc(doc(db, 'orders', order.id), payload).catch((err) => {
+      console.error('Failed to write order to global orders collection:', err);
+    });
+
+    // Save to user subcollection for cross-device customer order history
     if (currentUid) {
-      setDoc(
-        doc(db, 'users', currentUid, 'orders', order.id),
-        stripUndefined({
-          ...order,
-          createdAt: Date.now(),
-        })
-      ).catch((err) => {
-        console.error('Failed to persist order to Firestore:', err);
+      setDoc(doc(db, 'users', currentUid, 'orders', order.id), payload).catch((err) => {
+        console.error('Failed to persist order to user subcollection:', err);
       });
     }
 
@@ -927,6 +1165,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         await updateProfile(cred.user, { displayName: cleanName });
       }
       const now = Date.now();
+      const role: 'customer' | 'admin' = isAdminEmail(cleanEmail) ? 'admin' : 'customer';
       try {
         await setDoc(
           doc(db, 'users', cred.user.uid),
@@ -935,7 +1174,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             name: cleanName || cleanEmail.split('@')[0],
             email: cleanEmail,
             phone: cleanPhone,
-            role: 'customer',
+            role,
             createdAt: now,
             updatedAt: now,
           }),
@@ -951,7 +1190,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           name: cleanName || cleanEmail.split('@')[0],
           email: cleanEmail,
           phone: cleanPhone,
-          role: 'customer',
+          role,
           isSignedIn: true,
         },
       }));
@@ -985,6 +1224,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         orders: [],
         user: { name: '', email: '', phone: '', isSignedIn: false },
       }));
+      setView({ name: 'home' });
       showToast('Signed out of Pi Wave');
     } catch (err) {
       console.error('Error signing out:', err);
@@ -1018,6 +1258,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     showToast('Thank you! Your customer review has been published.');
   };
 
+  const isAdmin = persisted.user.isSignedIn && isAdminEmail(persisted.user.email);
+
   return (
     <StoreContext.Provider
       value={{
@@ -1029,16 +1271,30 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         navigateToCheckout,
         navigateToOrders,
         navigateToAccount,
+        navigateToAdmin,
         filters,
         updateFilters,
         resetFilters,
         allProducts,
+        cloudProductsLoaded,
+        hasCloudProducts: cloudProducts.length > 0,
+        storeCategories,
+        hasCloudCategories: cloudCategories.length > 0,
+        categoryNames,
+        heroSlides,
+        allBanners,
+        hasCloudBanners: cloudBanners.length > 0,
+        coupons,
+        hasCloudCoupons: cloudCoupons.length > 0,
+        storeSettings,
         filteredProducts,
+        getProductById: getProductByIdLive,
         cart: persisted.cart,
         cartCount,
         cartSubtotal,
         cartMrpTotal,
         deliveryFee,
+        freeDeliveryThreshold,
         savedForLater: persisted.savedForLater,
         addToCart,
         buyNow,
@@ -1054,6 +1310,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         location: persisted.location,
         setLocation,
         user: persisted.user,
+        isAdmin,
         authReady,
         signInWithEmail,
         signUpWithEmail,
@@ -1062,6 +1319,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         addReview,
         getProductWithReviews,
         toast,
+        showToast,
         dismissToast: () => setToast(null),
         isLocationModalOpen,
         setLocationModalOpen,

@@ -12,7 +12,6 @@ import {
   ShieldCheck,
   User,
 } from 'lucide-react';
-import { getProductById } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import { formatINR } from '../utils/format';
 import { PiWaveLogo } from './PiWaveLogo';
@@ -35,7 +34,10 @@ export const AccountOrdersPage: React.FC<AccountOrdersPageProps> = ({
 }) => {
   const {
     user,
+    isAdmin,
     authReady,
+    getProductById,
+    storeSettings,
     signInWithEmail,
     signUpWithEmail,
     sendPasswordReset,
@@ -47,6 +49,7 @@ export const AccountOrdersPage: React.FC<AccountOrdersPageProps> = ({
     addToCart,
     navigateToOrders,
     navigateToAccount,
+    navigateToAdmin,
   } = useStore();
 
   const [authScreen, setAuthScreen] = useState<AuthScreen>(initialTab ?? 'signin');
@@ -206,7 +209,7 @@ export const AccountOrdersPage: React.FC<AccountOrdersPageProps> = ({
           className="mb-6 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF9900] rounded-sm"
           aria-label="Go to Pi Wave home"
         >
-          <PiWaveLogo variant="dark" size="lg" />
+          <PiWaveLogo variant="dark" size="lg" brandName={storeSettings.brandName} />
         </button>
 
         <div className="w-full max-w-[420px] bg-white border border-[#D5D9D9] rounded-lg shadow-sm overflow-hidden animate-pw-fade-in">
@@ -887,6 +890,15 @@ export const AccountOrdersPage: React.FC<AccountOrdersPageProps> = ({
               >
                 <Package size={14} /> My Orders
               </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={navigateToAdmin}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#131921] hover:bg-[#232F3E] text-xs font-bold text-[#FF9900] cursor-pointer"
+                >
+                  <ShieldCheck size={14} /> Open Admin Panel
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

@@ -7,7 +7,6 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import { CATEGORIES } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import type { Category, SortOption } from '../types';
 import { formatINR, getDeliveryDateLabel, getDiscountPercent } from '../utils/format';
@@ -27,6 +26,7 @@ const RATING_OPTIONS = [4, 3, 2];
 export const ProductListingPage: React.FC = () => {
   const {
     allProducts,
+    categoryNames,
     filteredProducts,
     filters,
     updateFilters,
@@ -84,7 +84,7 @@ export const ProductListingPage: React.FC = () => {
       <div>
         <h3 className="font-bold text-[13px] text-[#0F1111] mb-2">Category</h3>
         <ul className="space-y-1">
-          {CATEGORIES.map((cat: Category) => {
+          {categoryNames.map((cat: Category) => {
             const active = filters.category === cat;
             return (
               <li key={cat}>

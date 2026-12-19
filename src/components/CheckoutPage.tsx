@@ -8,7 +8,7 @@ import {
   Smartphone,
   Wallet,
 } from 'lucide-react';
-import { INDIAN_BANKS, getProductById } from '../data/catalog';
+import { INDIAN_BANKS } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import type { Order, PaymentMethod } from '../types';
 import { formatINR } from '../utils/format';
@@ -20,6 +20,9 @@ export const CheckoutPage: React.FC = () => {
     cartCount,
     cartSubtotal,
     deliveryFee,
+    coupons,
+    storeSettings,
+    getProductById,
     addresses,
     addAddress,
     placeOrder,
@@ -87,20 +90,46 @@ export const CheckoutPage: React.FC = () => {
     setFormError('');
   };
 
+  const activeCoupons = coupons.filter((c) => c.active);
+
   const handleApplyPromo = (e: React.FormEvent) => {
     e.preventDefault();
     const code = promoInput.trim().toUpperCase();
-    if (code === 'PIWAVE10') {
-      const disc = Math.min(1500, Math.round(cartSubtotal * 0.1));
-      setPromoDiscount(disc);
-      setPromoMessage(`Applied PIWAVE10 — saved ${formatINR(disc)}!`);
-    } else if (code === 'WELCOME500' && cartSubtotal >= 2000) {
-      setPromoDiscount(500);
-      setPromoMessage('Applied WELCOME500 — saved ₹500!');
-    } else {
+    if (!code) {
       setPromoDiscount(0);
-      setPromoMessage('Try code PIWAVE10 (10% off up to ₹1,500) or WELCOME500 (₹2,000+ min).');
+      setPromoMessage('Enter a promo code to apply.');
+      return;
     }
+    const matched = coupons.find((c) => c.code.trim().toUpperCase() === code);
+    if (!matched || !matched.active) {
+      setPromoDiscount(0);
+      setPromoMessage(
+        matched && !matched.active
+          ? `Code ${code} is currently inactive.`
+          : activeCoupons.length > 0
+          ? `Invalid code. Active codes: ${activeCoupons.map((c) => c.code).join(', ')}.`
+          : 'Invalid promo code.'
+      );
+      return;
+    }
+    if (cartSubtotal < matched.minOrder) {
+      setPromoDiscount(0);
+      setPromoMessage(
+        `Add ${formatINR(matched.minOrder - cartSubtotal)} more to use ${matched.code} (min order ${formatINR(matched.minOrder)}).`
+      );
+      return;
+    }
+    const rawDiscount =
+      matched.type === 'percent'
+        ? Math.round(cartSubtotal * (matched.value / 100))
+        : Math.round(matched.value);
+    const capped =
+      matched.maxDiscount && matched.maxDiscount > 0
+        ? Math.min(rawDiscount, matched.maxDiscount)
+        : rawDiscount;
+    const finalDiscount = Math.min(cartSubtotal, Math.max(0, capped));
+    setPromoDiscount(finalDiscount);
+    setPromoMessage(`Applied ${matched.code} — saved ${formatINR(finalDiscount)}!`);
   };
 
   const handlePlaceOrder = () => {
@@ -228,7 +257,7 @@ export const CheckoutPage: React.FC = () => {
     <main className="max-w-[1280px] mx-auto px-3 sm:px-4 py-6">
       <div className="flex items-center justify-between mb-5 pb-3 border-b border-[#D5D9D9]">
         <div className="flex items-center gap-3">
-          <PiWaveLogo variant="dark" size="sm" />
+          <PiWaveLogo variant="dark" size="sm" brandName={storeSettings.brandName} />
           <h1 className="font-display text-xl sm:text-2xl font-bold text-[#0F1111]">
             Checkout ({cartCount} {cartCount === 1 ? 'item' : 'items'})
           </h1>
@@ -603,7 +632,9 @@ export const CheckoutPage: React.FC = () => {
             {/* Promo code input */}
             <form onSubmit={handleApplyPromo} className="border-t border-[#EAEDED] pt-4 space-y-2">
               <label htmlFor="promo-code" className="block text-xs font-semibold text-[#0F1111]">
-                Promo code (try PIWAVE10)
+                {activeCoupons.length > 0
+                  ? `Promo code (try ${activeCoupons[0].code})`
+                  : 'Promo code'}
               </label>
               <div className="flex gap-2">
                 <input

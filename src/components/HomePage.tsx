@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ShoppingBag } from 'lucide-react';
-import { HERO_SLIDES, QUAD_CARDS } from '../data/catalog';
+import { QUAD_CARDS } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import type { Product } from '../types';
 import { formatINR, getDiscountPercent } from '../utils/format';
@@ -137,17 +137,22 @@ const ProductCarousel: React.FC<ProductCarouselProps> = ({
 };
 
 export const HomePage: React.FC = () => {
-  const { allProducts, navigateToListing, navigateToProduct } = useStore();
+  const { allProducts, heroSlides, storeSettings, navigateToListing, navigateToProduct } =
+    useStore();
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPaused, setPaused] = useState(false);
 
+  const slideCount = heroSlides.length;
+  const safeIndex = slideCount > 0 ? activeSlide % slideCount : 0;
+
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || slideCount <= 1) return;
+    const intervalMs = Math.max(2000, (storeSettings.bannerAutoSlideSeconds || 5.5) * 1000);
     const id = window.setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
-    }, 5500);
+      setActiveSlide((prev) => (prev + 1) % slideCount);
+    }, intervalMs);
     return () => window.clearInterval(id);
-  }, [isPaused]);
+  }, [isPaused, slideCount, storeSettings.bannerAutoSlideSeconds]);
 
   const todaysDeals = allProducts.filter((p) => p.isTodaysDeal);
   const electronicsBest = allProducts.filter(
@@ -155,122 +160,133 @@ export const HomePage: React.FC = () => {
   );
   const trendingNearYou = allProducts.filter((p) => p.isTrending);
 
-  const slide = HERO_SLIDES[activeSlide];
+  const slide = slideCount > 0 ? heroSlides[safeIndex] : undefined;
 
   return (
     <main className="max-w-[1440px] mx-auto px-0 sm:px-4 pb-6">
       {/* Full-Width Auto-Sliding Hero Banner Carousel */}
-      <section
-        className="relative w-full h-[360px] sm:h-[430px] lg:h-[500px] overflow-hidden bg-[#131921]"
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={() => setPaused(false)}
-        aria-label="Featured promotions"
-      >
-        {HERO_SLIDES.map((s, idx) => (
-          <div
-            key={s.id}
-            className={`absolute inset-0 transition-opacity duration-700 ${
-              idx === activeSlide ? 'opacity-100 z-0' : 'opacity-0 pointer-events-none'
-            }`}
-          >
-            <img
-              src={s.imageUrl}
-              alt={s.headline}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover object-center"
-            />
-            {/* Measured contrast scrim so white typography always has crisp contrast */}
+      {slide && (
+        <section
+          className="relative w-full h-[360px] sm:h-[430px] lg:h-[500px] overflow-hidden bg-[#131921]"
+          onMouseEnter={() => setPaused(true)}
+          onMouseLeave={() => setPaused(false)}
+          aria-label="Featured promotions"
+        >
+          {heroSlides.map((s, idx) => (
             <div
-              className="absolute inset-0"
-              style={{
-                background: s.hasLeftMask
-                  ? 'linear-gradient(90deg, rgba(19,25,33,0.97) 0%, rgba(19,25,33,0.93) 44%, rgba(19,25,33,0.42) 66%, rgba(19,25,33,0.12) 100%)'
-                  : 'linear-gradient(90deg, rgba(19,25,33,0.88) 0%, rgba(19,25,33,0.58) 46%, rgba(19,25,33,0.08) 100%)',
-              }}
-            />
+              key={s.id}
+              className={`absolute inset-0 transition-opacity duration-700 ${
+                idx === safeIndex ? 'opacity-100 z-0' : 'opacity-0 pointer-events-none'
+              }`}
+            >
+              <picture className="block w-full h-full">
+                {s.mobileImageUrl && (
+                  <source media="(max-width: 639px)" srcSet={s.mobileImageUrl} />
+                )}
+                <img
+                  src={s.imageUrl}
+                  alt={s.headline}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover object-center"
+                />
+              </picture>
+              {/* Measured contrast scrim so white typography always has crisp contrast */}
+              <div
+                className="absolute inset-0"
+                style={{
+                  background: s.hasLeftMask
+                    ? 'linear-gradient(90deg, rgba(19,25,33,0.97) 0%, rgba(19,25,33,0.93) 44%, rgba(19,25,33,0.42) 66%, rgba(19,25,33,0.12) 100%)'
+                    : 'linear-gradient(90deg, rgba(19,25,33,0.88) 0%, rgba(19,25,33,0.58) 46%, rgba(19,25,33,0.08) 100%)',
+                }}
+              />
+            </div>
+          ))}
+
+          {/* Bottom fade into #EAEDED canvas */}
+          <div
+            className="absolute inset-x-0 bottom-0 h-36 z-10 pointer-events-none"
+            style={{
+              background:
+                'linear-gradient(to bottom, rgba(234,237,237,0) 0%, rgba(234,237,237,0.72) 68%, rgba(234,237,237,1) 100%)',
+            }}
+          />
+
+          {/* Hero Copy Overlay */}
+          <div className="relative z-10 h-full flex items-start sm:items-center pt-10 sm:pt-0 pb-20 sm:pb-24 lg:pb-28 px-6 sm:px-14 lg:px-16 max-w-2xl">
+            <div key={slide.id} className="animate-pw-fade-in">
+              <p className="text-xs sm:text-[13px] font-semibold text-[#F3A847] tracking-wide mb-2">
+                {slide.eyebrow}
+              </p>
+              <h1 className="font-display text-2xl sm:text-4xl lg:text-[42px] font-bold text-white leading-[1.12] [text-wrap:balance] mb-3">
+                {slide.headline}
+              </h1>
+              <p className="text-xs sm:text-[15px] text-white/85 leading-relaxed max-w-lg mb-5">
+                {slide.subcopy}
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigateToListing({
+                      category: slide.categoryTarget,
+                      dealsOnly: Boolean(slide.dealsOnly),
+                    })
+                  }
+                  className="px-5 py-2.5 rounded-md bg-[#FF9900] hover:bg-[#F3A847] text-[#131921] font-bold text-sm transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {slide.ctaLabel}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateToListing({ dealsOnly: true })}
+                  className="px-4 py-2.5 rounded-md bg-white/10 hover:bg-white/20 text-white font-semibold text-sm border border-white/25 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  View Today&apos;s Deals
+                </button>
+              </div>
+            </div>
           </div>
-        ))}
 
-        {/* Bottom fade into #EAEDED canvas */}
-        <div
-          className="absolute inset-x-0 bottom-0 h-36 z-10 pointer-events-none"
-          style={{
-            background:
-              'linear-gradient(to bottom, rgba(234,237,237,0) 0%, rgba(234,237,237,0.72) 68%, rgba(234,237,237,1) 100%)',
-          }}
-        />
-
-        {/* Hero Copy Overlay */}
-        <div className="relative z-10 h-full flex items-start sm:items-center pt-10 sm:pt-0 pb-20 sm:pb-24 lg:pb-28 px-6 sm:px-14 lg:px-16 max-w-2xl">
-          <div key={slide.id} className="animate-pw-fade-in">
-            <p className="text-xs sm:text-[13px] font-semibold text-[#F3A847] tracking-wide mb-2">
-              {slide.eyebrow}
-            </p>
-            <h1 className="font-display text-2xl sm:text-4xl lg:text-[42px] font-bold text-white leading-[1.12] [text-wrap:balance] mb-3">
-              {slide.headline}
-            </h1>
-            <p className="text-xs sm:text-[15px] text-white/85 leading-relaxed max-w-lg mb-5">
-              {slide.subcopy}
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
+          {slideCount > 1 && (
+            <>
+              {/* Left / Right Hero Controls */}
               <button
                 type="button"
                 onClick={() =>
-                  navigateToListing({
-                    category: slide.categoryTarget,
-                    dealsOnly: Boolean(slide.dealsOnly),
-                  })
+                  setActiveSlide((prev) => (prev - 1 + slideCount) % slideCount)
                 }
-                className="px-5 py-2.5 rounded-md bg-[#FF9900] hover:bg-[#F3A847] text-[#131921] font-bold text-sm transition-colors cursor-pointer whitespace-nowrap"
+                aria-label="Previous banner"
+                className="absolute left-2 sm:left-3 top-[38%] -translate-y-1/2 z-20 p-2 sm:p-2.5 rounded-md bg-black/25 hover:bg-black/45 text-white transition-colors cursor-pointer"
               >
-                {slide.ctaLabel}
+                <ChevronLeft size={24} />
               </button>
               <button
                 type="button"
-                onClick={() => navigateToListing({ dealsOnly: true })}
-                className="px-4 py-2.5 rounded-md bg-white/10 hover:bg-white/20 text-white font-semibold text-sm border border-white/25 transition-colors cursor-pointer whitespace-nowrap"
+                onClick={() => setActiveSlide((prev) => (prev + 1) % slideCount)}
+                aria-label="Next banner"
+                className="absolute right-2 sm:right-3 top-[38%] -translate-y-1/2 z-20 p-2 sm:p-2.5 rounded-md bg-black/25 hover:bg-black/45 text-white transition-colors cursor-pointer"
               >
-                View Today's Deals
+                <ChevronRight size={24} />
               </button>
-            </div>
-          </div>
-        </div>
 
-        {/* Left / Right Hero Controls */}
-        <button
-          type="button"
-          onClick={() =>
-            setActiveSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)
-          }
-          aria-label="Previous banner"
-          className="absolute left-2 sm:left-3 top-[38%] -translate-y-1/2 z-20 p-2 sm:p-2.5 rounded-md bg-black/25 hover:bg-black/45 text-white transition-colors cursor-pointer"
-        >
-          <ChevronLeft size={24} />
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length)}
-          aria-label="Next banner"
-          className="absolute right-2 sm:right-3 top-[38%] -translate-y-1/2 z-20 p-2 sm:p-2.5 rounded-md bg-black/25 hover:bg-black/45 text-white transition-colors cursor-pointer"
-        >
-          <ChevronRight size={24} />
-        </button>
-
-        {/* Slide Indicators */}
-        <div className="absolute right-6 bottom-28 sm:bottom-36 z-20 flex items-center gap-2">
-          {HERO_SLIDES.map((s, idx) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setActiveSlide(idx)}
-              aria-label={`Show banner ${idx + 1}: ${s.eyebrow}`}
-              className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                idx === activeSlide ? 'w-7 bg-[#FF9900]' : 'w-2.5 bg-white/50 hover:bg-white/80'
-              }`}
-            />
-          ))}
-        </div>
-      </section>
+              {/* Slide Indicators */}
+              <div className="absolute right-6 bottom-28 sm:bottom-36 z-20 flex items-center gap-2">
+                {heroSlides.map((s, idx) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setActiveSlide(idx)}
+                    aria-label={`Show banner ${idx + 1}: ${s.eyebrow}`}
+                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                      idx === safeIndex ? 'w-7 bg-[#FF9900]' : 'w-2.5 bg-white/50 hover:bg-white/80'
+                    }`}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       {/* 4-Column Category Quad-Cards Overlapping Hero Banner */}
       <section className="relative z-20 -mt-16 sm:-mt-24 lg:-mt-28 px-3 sm:px-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
