@@ -52,7 +52,7 @@ export const Footer: React.FC = () => {
             <h3 className="font-display font-bold text-white mb-3">Your Account</h3>
             <ul className="space-y-2 text-[#DDDDDD] text-xs">
               <li>
-                <button type="button" onClick={navigateToAccount} className="hover:underline cursor-pointer">
+                <button type="button" onClick={() => navigateToAccount()} className="hover:underline cursor-pointer">
                   Account Profile
                 </button>
               </li>

@@ -181,7 +181,10 @@ export const Header: React.FC = () => {
                 >
                   <span className="leading-tight">
                     <span className="block text-[11px] text-[#CCCCCC]">
-                      Hello, {user.isSignedIn ? user.name.split(' ')[0] : 'Sign in'}
+                      Hello,{' '}
+                      {user.isSignedIn
+                        ? user.name.trim().split(' ')[0] || 'Account'
+                        : 'Sign in'}
                     </span>
                     <span className="hidden sm:flex items-center gap-0.5 text-[13px] font-bold text-white">
                       Account & Lists <ChevronDown size={13} />
@@ -195,8 +198,8 @@ export const Header: React.FC = () => {
                     <div className="pb-3 border-b border-[#EAEDED]">
                       {user.isSignedIn ? (
                         <div className="flex items-center gap-2.5">
-                          <span className="w-9 h-9 rounded-full bg-[#232F3E] text-white flex items-center justify-center text-sm font-bold shrink-0">
-                            {user.name.slice(0, 1).toUpperCase()}
+                          <span className="w-9 h-9 rounded-full bg-[#131921] text-[#FF9900] flex items-center justify-center text-sm font-bold shrink-0">
+                            {(user.name || user.email || 'P').slice(0, 1).toUpperCase()}
                           </span>
                           <div className="min-w-0">
                             <p className="text-sm font-bold truncate">{user.name}</p>
@@ -204,29 +207,34 @@ export const Header: React.FC = () => {
                           </div>
                         </div>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAccountOpen(false);
-                            navigateToAccount();
-                          }}
-                          className="w-full py-2 px-4 rounded-md bg-[#FFD814] hover:bg-[#F7CA00] text-sm font-semibold text-[#0F1111] transition-colors cursor-pointer"
-                        >
-                          Sign in to Pi Wave
-                        </button>
+                        <div className="space-y-2 text-center">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAccountOpen(false);
+                              navigateToAccount('signin');
+                            }}
+                            className="w-full py-2 px-4 rounded-md bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-sm font-bold text-[#131921] transition-colors cursor-pointer"
+                          >
+                            Sign in
+                          </button>
+                          <p className="text-[11px] text-[#565959]">
+                            New customer?{' '}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAccountOpen(false);
+                                navigateToAccount('signup');
+                              }}
+                              className="text-[#007185] hover:text-[#C7511F] font-semibold hover:underline cursor-pointer"
+                            >
+                              Start here.
+                            </button>
+                          </p>
+                        </div>
                       )}
                     </div>
                     <div className="pt-2.5 space-y-1 text-sm">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAccountOpen(false);
-                          navigateToAccount();
-                        }}
-                        className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[#F3F4F6] text-left cursor-pointer"
-                      >
-                        <User size={15} className="text-[#565959]" /> Your Profile & Addresses
-                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -235,18 +243,28 @@ export const Header: React.FC = () => {
                         }}
                         className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[#F3F4F6] text-left cursor-pointer"
                       >
-                        <Package size={15} className="text-[#565959]" /> Your Orders
+                        <Package size={15} className="text-[#565959]" /> My Orders
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          navigateToAccount('signin');
+                        }}
+                        className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[#F3F4F6] text-left cursor-pointer"
+                      >
+                        <User size={15} className="text-[#565959]" /> Saved Addresses
                       </button>
                       {user.isSignedIn && (
                         <button
                           type="button"
                           onClick={() => {
-                            signOut();
+                            void signOut();
                             setAccountOpen(false);
                           }}
-                          className="w-full text-left px-2 py-1.5 mt-1 border-t border-[#EAEDED] pt-2.5 text-[#007185] hover:text-[#C7511F] text-xs font-medium cursor-pointer"
+                          className="w-full text-left px-2 py-1.5 mt-1 border-t border-[#EAEDED] pt-2.5 text-[#007185] hover:text-[#C7511F] text-xs font-semibold cursor-pointer"
                         >
-                          Sign out
+                          Sign Out
                         </button>
                       )}
                     </div>
@@ -413,7 +431,7 @@ export const Header: React.FC = () => {
                   <li>
                     <button
                       type="button"
-                      onClick={navigateToAccount}
+                      onClick={() => navigateToAccount()}
                       className="w-full text-left py-2 px-2 rounded hover:bg-[#EAEDED] text-[#333333] cursor-pointer"
                     >
                       Profile & Saved Addresses

@@ -1,4 +1,29 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut as firebaseSignOut,
+  updateProfile,
+} from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  setDoc,
+} from 'firebase/firestore';
+import { auth, db } from '../firebase';
 import {
   DEFAULT_ADDRESSES,
   POPULAR_LOCATIONS,
@@ -53,38 +78,11 @@ const DEFAULT_FILTER: FilterState = {
   bestSellersOnly: false,
 };
 
-function createInitialPersistedState(): PersistedState {
-  const sampleOrder: Order = {
-    id: '404-8392014-6621983',
-    placedAt: '11 December 2026',
-    deliveryEstimate: 'Delivered 14 December 2026',
-    status: 'Delivered',
-    items: [
-      {
-        key: buildCartKey('pw-501', 'Hardcover Edition', 'Hardcover'),
-        productId: 'pw-501',
-        quantity: 1,
-        selectedColor: 'Hardcover Edition',
-        selectedSize: 'Hardcover',
-        unitPrice: 549,
-      },
-      {
-        key: buildCartKey('pw-103', 'Slate Navy'),
-        productId: 'pw-103',
-        quantity: 1,
-        selectedColor: 'Slate Navy',
-        unitPrice: 2999,
-      },
-    ],
-    address: DEFAULT_ADDRESSES[0],
-    paymentMethod: 'upi',
-    paymentDetail: 'aarav.sharma@okhdfcbank',
-    subtotal: 3548,
-    discount: 0,
-    deliveryFee: 0,
-    total: 3548,
-  };
+function stripUndefined<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
 
+function createInitialPersistedState(): PersistedState {
   return {
     cart: [
       {
@@ -96,14 +94,14 @@ function createInitialPersistedState(): PersistedState {
       },
     ],
     savedForLater: [],
-    orders: [sampleOrder],
+    orders: [],
     addresses: DEFAULT_ADDRESSES,
     location: POPULAR_LOCATIONS[0],
     user: {
-      name: 'Aarav Sharma',
-      email: 'aarav.sharma@example.in',
-      phone: '9820145678',
-      isSignedIn: true,
+      name: '',
+      email: '',
+      phone: '',
+      isSignedIn: false,
     },
     customReviews: {},
   };
@@ -118,13 +116,17 @@ function loadState(): PersistedState {
     return {
       cart: Array.isArray(parsed.cart) ? parsed.cart : fallback.cart,
       savedForLater: Array.isArray(parsed.savedForLater) ? parsed.savedForLater : [],
-      orders: Array.isArray(parsed.orders) ? parsed.orders : fallback.orders,
+      orders: Array.isArray(parsed.orders) ? parsed.orders : [],
       addresses:
         Array.isArray(parsed.addresses) && parsed.addresses.length > 0
           ? parsed.addresses
           : fallback.addresses,
       location: parsed.location?.city ? parsed.location : fallback.location,
-      user: parsed.user?.email ? parsed.user : fallback.user,
+      // Restore cached auth identity to avoid header flicker until onAuthStateChanged reconciles
+      user:
+        parsed.user && parsed.user.isSignedIn && parsed.user.email
+          ? parsed.user
+          : fallback.user,
       customReviews:
         parsed.customReviews && typeof parsed.customReviews === 'object'
           ? parsed.customReviews
@@ -135,6 +137,92 @@ function loadState(): PersistedState {
   }
 }
 
+function mergeCartItems(cloudCart: CartItem[], guestCart: CartItem[]): CartItem[] {
+  const map = new Map<string, CartItem>();
+  for (const item of cloudCart) {
+    if (item?.key && item.productId) {
+      map.set(item.key, { ...item });
+    }
+  }
+  for (const item of guestCart) {
+    if (!item?.key || !item.productId) continue;
+    const existing = map.get(item.key);
+    if (existing) {
+      map.set(item.key, {
+        ...existing,
+        quantity: Math.min(10, Math.max(existing.quantity, item.quantity)),
+      });
+    } else {
+      map.set(item.key, { ...item });
+    }
+  }
+  return Array.from(map.values());
+}
+
+function mergeSavedItems(cloudSaved: SavedItem[], guestSaved: SavedItem[]): SavedItem[] {
+  const map = new Map<string, SavedItem>();
+  for (const item of cloudSaved) {
+    if (item?.key) map.set(item.key, item);
+  }
+  for (const item of guestSaved) {
+    if (item?.key && !map.has(item.key)) map.set(item.key, item);
+  }
+  return Array.from(map.values());
+}
+
+function mergeAddresses(cloudAddresses: Address[], guestAddresses: Address[]): Address[] {
+  if (cloudAddresses.length === 0) {
+    return guestAddresses.length > 0 ? guestAddresses : DEFAULT_ADDRESSES;
+  }
+  const seen = new Set(cloudAddresses.map((a) => `${a.line1.trim().toLowerCase()}::${a.pincode}`));
+  const merged = [...cloudAddresses];
+  for (const addr of guestAddresses) {
+    // Skip built-in sample defaults when user already has saved cloud addresses
+    if (addr.id === 'addr-1' || addr.id === 'addr-2') continue;
+    const sig = `${addr.line1.trim().toLowerCase()}::${addr.pincode}`;
+    if (!seen.has(sig)) {
+      seen.add(sig);
+      merged.push(addr);
+    }
+  }
+  return merged;
+}
+
+export function formatFirebaseAuthError(error: unknown): string {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code?: unknown }).code)
+      : '';
+
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Incorrect email or password.';
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists.';
+    case 'auth/weak-password':
+      return 'Password must be at least 6 characters.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please try again later.';
+    case 'auth/network-request-failed':
+      return 'Network error. Please check your internet connection and try again.';
+    case 'auth/operation-not-allowed':
+      return 'Email/Password sign-in is not enabled yet in Firebase Console.';
+    default:
+      if (error instanceof Error && error.message) {
+        return error.message.replace(/^Firebase:\s*/i, '');
+      }
+      return 'Authentication failed. Please try again.';
+  }
+}
+
+interface FirestoreOrderDoc extends Order {
+  createdAt?: number;
+}
+
 interface StoreContextValue {
   view: PageView;
   navigateHome: () => void;
@@ -143,7 +231,7 @@ interface StoreContextValue {
   navigateToCart: () => void;
   navigateToCheckout: () => void;
   navigateToOrders: (highlightedOrderId?: string) => void;
-  navigateToAccount: () => void;
+  navigateToAccount: (initialTab?: 'signin' | 'signup') => void;
 
   filters: FilterState;
   updateFilters: (patch: Partial<FilterState>) => void;
@@ -189,8 +277,16 @@ interface StoreContextValue {
   location: LocationInfo;
   setLocation: (location: LocationInfo) => void;
   user: UserProfile;
-  signIn: (name: string, email: string, phone?: string) => void;
-  signOut: () => void;
+  authReady: boolean;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (
+    name: string,
+    email: string,
+    password: string,
+    phone?: string
+  ) => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
+  signOut: () => Promise<void>;
 
   addReview: (
     productId: string,
@@ -217,7 +313,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [isLocationModalOpen, setLocationModalOpen] = useState(false);
   const [isMobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
 
+  const persistedRef = useRef(persisted);
+  persistedRef.current = persisted;
+
+  // Holds the UID only after initial Firestore hydration completes so we never overwrite cloud data prematurely
+  const hydratedUidRef = useRef<string | null>(null);
+  const pendingSignupProfileRef = useRef<{ name: string; phone: string } | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
+
+  // Persist guest & cached state to localStorage
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
@@ -226,18 +332,222 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [persisted]);
 
+  // Dismiss toast automatically
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 3200);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   const showToast = (text: string, actionLabel?: string, onAction?: () => void) => {
     setToast({ id: Date.now(), text, actionLabel, onAction });
+  };
+
+  // Subscribe to Firebase Auth and hydrate/merge Firestore state on login
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        hydratedUidRef.current = null;
+        setPersisted((prev) => ({
+          ...prev,
+          user: { name: '', email: '', phone: '', isSignedIn: false },
+        }));
+        setAuthReady(true);
+        return;
+      }
+
+      const uid = fbUser.uid;
+      const pendingProfile = pendingSignupProfileRef.current;
+      const fallbackName =
+        pendingProfile?.name ||
+        fbUser.displayName ||
+        (fbUser.email ? fbUser.email.split('@')[0] : 'Pi Wave Member');
+
+      // Immediately reflect authenticated identity in UI
+      setPersisted((prev) => ({
+        ...prev,
+        user: {
+          uid,
+          name: fallbackName,
+          email: fbUser.email || prev.user.email,
+          phone: pendingProfile?.phone || prev.user.phone || '',
+          isSignedIn: true,
+        },
+      }));
+
+      try {
+        const userDocRef = doc(db, 'users', uid);
+        const ordersColRef = collection(db, 'users', uid, 'orders');
+
+        const [userSnap, ordersSnap] = await Promise.all([
+          getDoc(userDocRef),
+          getDocs(query(ordersColRef, limit(50))),
+        ]);
+
+        const cloudData = userSnap.exists()
+          ? (userSnap.data() as {
+              uid?: string;
+              name?: string;
+              email?: string;
+              phone?: string;
+              role?: 'customer' | 'admin';
+              createdAt?: number;
+              cart?: CartItem[];
+              savedForLater?: SavedItem[];
+              addresses?: Address[];
+              location?: LocationInfo;
+            })
+          : {};
+
+        const guestSnapshot = persistedRef.current;
+
+        const mergedCart = mergeCartItems(
+          Array.isArray(cloudData.cart) ? cloudData.cart : [],
+          guestSnapshot.cart
+        );
+        const mergedSaved = mergeSavedItems(
+          Array.isArray(cloudData.savedForLater) ? cloudData.savedForLater : [],
+          guestSnapshot.savedForLater
+        );
+        const mergedAddresses = mergeAddresses(
+          Array.isArray(cloudData.addresses) ? cloudData.addresses : [],
+          guestSnapshot.addresses
+        );
+
+        const cloudOrders: FirestoreOrderDoc[] = ordersSnap.docs.map((d) => ({
+          ...(d.data() as FirestoreOrderDoc),
+          id: d.id,
+        }));
+        cloudOrders.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+
+        // Preserve any guest order created before sign-in if not already in cloud
+        const cloudOrderIds = new Set(cloudOrders.map((o) => o.id));
+        const newGuestOrders = guestSnapshot.orders.filter(
+          (o) => !cloudOrderIds.has(o.id)
+        );
+        const mergedOrders: Order[] = [...newGuestOrders, ...cloudOrders];
+
+        const resolvedName =
+          pendingProfile?.name || cloudData.name || fbUser.displayName || fallbackName;
+        const resolvedPhone =
+          pendingProfile?.phone || cloudData.phone || guestSnapshot.user.phone || '';
+        const resolvedLocation =
+          cloudData.location?.city ? cloudData.location : guestSnapshot.location;
+
+        pendingSignupProfileRef.current = null;
+
+        setPersisted((prev) => ({
+          ...prev,
+          cart: mergedCart,
+          savedForLater: mergedSaved,
+          addresses: mergedAddresses,
+          orders: mergedOrders,
+          location: resolvedLocation,
+          user: {
+            uid,
+            name: resolvedName,
+            email: fbUser.email || cloudData.email || '',
+            phone: resolvedPhone,
+            role: cloudData.role || 'customer',
+            isSignedIn: true,
+          },
+        }));
+
+        // Persist merged state back to users/{uid} without clobbering existing createdAt
+        await setDoc(
+          userDocRef,
+          stripUndefined({
+            uid,
+            name: resolvedName,
+            email: fbUser.email || cloudData.email || '',
+            phone: resolvedPhone,
+            role: cloudData.role || 'customer',
+            createdAt: cloudData.createdAt || Date.now(),
+            cart: mergedCart,
+            savedForLater: mergedSaved,
+            addresses: mergedAddresses,
+            location: resolvedLocation,
+            updatedAt: Date.now(),
+          }),
+          { merge: true }
+        );
+
+        // Upload any guest orders placed prior to logging in
+        for (const guestOrder of newGuestOrders) {
+          await setDoc(
+            doc(db, 'users', uid, 'orders', guestOrder.id),
+            stripUndefined({
+              ...guestOrder,
+              createdAt: Date.now(),
+            })
+          );
+        }
+
+        hydratedUidRef.current = uid;
+      } catch (err) {
+        console.error('Failed to sync Pi Wave data from Firestore:', err);
+        showToast(
+          'Signed in, but cloud sync could not complete. Check Firestore rules if needed.'
+        );
+      } finally {
+        setAuthReady(true);
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  // Debounced sync of cart, savedForLater, addresses, and location to Firestore for signed-in users
+  useEffect(() => {
+    const uid = persisted.user.uid;
+    if (!persisted.user.isSignedIn || !uid || hydratedUidRef.current !== uid) {
+      return;
+    }
+
+    if (syncTimerRef.current) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+
+    syncTimerRef.current = window.setTimeout(async () => {
+      try {
+        await setDoc(
+          doc(db, 'users', uid),
+          stripUndefined({
+            name: persisted.user.name,
+            email: persisted.user.email,
+            phone: persisted.user.phone,
+            cart: persisted.cart,
+            savedForLater: persisted.savedForLater,
+            addresses: persisted.addresses,
+            location: persisted.location,
+            updatedAt: Date.now(),
+          }),
+          { merge: true }
+        );
+      } catch (err) {
+        console.error('Error syncing cart/profile to Firestore:', err);
+      }
+    }, 450);
+
+    return () => {
+      if (syncTimerRef.current) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+    };
+  }, [
+    persisted.user.isSignedIn,
+    persisted.user.uid,
+    persisted.user.name,
+    persisted.user.email,
+    persisted.user.phone,
+    persisted.cart,
+    persisted.savedForLater,
+    persisted.addresses,
+    persisted.location,
+  ]);
+
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const navigateHome = () => {
@@ -280,8 +590,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     scrollToTop();
   };
 
-  const navigateToAccount = () => {
-    setView({ name: 'account' });
+  const navigateToAccount = (initialTab?: 'signin' | 'signup') => {
+    setView({ name: 'account', initialTab });
     setMobileMenuOpen(false);
     scrollToTop();
   };
@@ -378,7 +688,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           )
         : [
             ...prev.cart,
-            { key, productId, quantity: Math.min(10, quantity), selectedColor: color, selectedSize: size, unitPrice },
+            {
+              key,
+              productId,
+              quantity: Math.min(10, quantity),
+              selectedColor: color,
+              selectedSize: size,
+              unitPrice,
+            },
           ];
       return { ...prev, cart: nextCart };
     });
@@ -414,7 +731,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           )
         : [
             ...prev.cart,
-            { key, productId, quantity: Math.min(10, quantity), selectedColor: color, selectedSize: size, unitPrice },
+            {
+              key,
+              productId,
+              quantity: Math.min(10, quantity),
+              selectedColor: color,
+              selectedSize: size,
+              unitPrice,
+            },
           ];
       return { ...prev, cart: nextCart };
     });
@@ -549,11 +873,27 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       deliveryFee: fee,
       total,
     };
+
+    const currentUid = persisted.user.isSignedIn ? persisted.user.uid : undefined;
+
     setPersisted((prev) => ({
       ...prev,
       cart: [],
       orders: [order, ...prev.orders],
     }));
+
+    if (currentUid) {
+      setDoc(
+        doc(db, 'users', currentUid, 'orders', order.id),
+        stripUndefined({
+          ...order,
+          createdAt: Date.now(),
+        })
+      ).catch((err) => {
+        console.error('Failed to persist order to Firestore:', err);
+      });
+    }
+
     return order;
   };
 
@@ -562,25 +902,94 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     showToast(`Delivery location updated to ${location.city} (${location.pincode})`);
   };
 
-  const signIn = (name: string, email: string, phone?: string) => {
-    setPersisted((prev) => ({
-      ...prev,
-      user: {
-        name: name.trim() || 'Pi Wave Member',
-        email: email.trim(),
-        phone: phone?.trim() || prev.user.phone,
-        isSignedIn: true,
-      },
-    }));
-    showToast(`Welcome back, ${name.trim() || 'Member'}`);
+  const signInWithEmail = async (email: string, password: string): Promise<void> => {
+    try {
+      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      showToast(`Welcome back, ${cred.user.displayName || email.trim().split('@')[0]}`);
+    } catch (err) {
+      throw new Error(formatFirebaseAuthError(err));
+    }
   };
 
-  const signOut = () => {
-    setPersisted((prev) => ({
-      ...prev,
-      user: { ...prev.user, isSignedIn: false },
-    }));
-    showToast('Signed out of Pi Wave');
+  const signUpWithEmail = async (
+    name: string,
+    email: string,
+    password: string,
+    phone = ''
+  ): Promise<void> => {
+    const cleanName = name.trim();
+    const cleanEmail = email.trim();
+    const cleanPhone = phone.trim();
+    pendingSignupProfileRef.current = { name: cleanName, phone: cleanPhone };
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      if (cleanName) {
+        await updateProfile(cred.user, { displayName: cleanName });
+      }
+      const now = Date.now();
+      try {
+        await setDoc(
+          doc(db, 'users', cred.user.uid),
+          stripUndefined({
+            uid: cred.user.uid,
+            name: cleanName || cleanEmail.split('@')[0],
+            email: cleanEmail,
+            phone: cleanPhone,
+            role: 'customer',
+            createdAt: now,
+            updatedAt: now,
+          }),
+          { merge: true }
+        );
+      } catch (firestoreErr) {
+        console.error('Auth succeeded, but initial Firestore profile write failed:', firestoreErr);
+      }
+      setPersisted((prev) => ({
+        ...prev,
+        user: {
+          uid: cred.user.uid,
+          name: cleanName || cleanEmail.split('@')[0],
+          email: cleanEmail,
+          phone: cleanPhone,
+          role: 'customer',
+          isSignedIn: true,
+        },
+      }));
+      showToast(`Account created! Welcome to Pi Wave, ${cleanName || 'Member'}`);
+    } catch (err) {
+      pendingSignupProfileRef.current = null;
+      throw new Error(formatFirebaseAuthError(err));
+    }
+  };
+
+  const sendPasswordReset = async (email: string): Promise<void> => {
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+    } catch (err) {
+      throw new Error(formatFirebaseAuthError(err));
+    }
+  };
+
+  const signOut = async (): Promise<void> => {
+    try {
+      if (syncTimerRef.current) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+      hydratedUidRef.current = null;
+      await firebaseSignOut(auth);
+      setPersisted((prev) => ({
+        ...prev,
+        cart: [],
+        savedForLater: [],
+        orders: [],
+        user: { name: '', email: '', phone: '', isSignedIn: false },
+      }));
+      showToast('Signed out of Pi Wave');
+    } catch (err) {
+      console.error('Error signing out:', err);
+      showToast('Could not sign out. Please try again.');
+    }
   };
 
   const addReview = (productId: string, rating: number, title: string, body: string) => {
@@ -645,7 +1054,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         location: persisted.location,
         setLocation,
         user: persisted.user,
-        signIn,
+        authReady,
+        signInWithEmail,
+        signUpWithEmail,
+        sendPasswordReset,
         signOut,
         addReview,
         getProductWithReviews,

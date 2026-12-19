@@ -138,9 +138,11 @@ export interface LocationInfo {
 }
 
 export interface UserProfile {
+  uid?: string;
   name: string;
   email: string;
   phone: string;
+  role?: 'customer' | 'admin';
   isSignedIn: boolean;
 }
 
@@ -166,7 +168,7 @@ export type PageView =
   | { name: 'cart' }
   | { name: 'checkout' }
   | { name: 'orders'; highlightedOrderId?: string }
-  | { name: 'account' };
+  | { name: 'account'; initialTab?: 'signin' | 'signup' };
 
 export interface HeroSlide {
   id: string;

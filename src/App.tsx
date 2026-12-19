@@ -31,7 +31,9 @@ const AppShell: React.FC = () => {
         {view.name === 'orders' && (
           <AccountOrdersPage mode="orders" highlightedOrderId={view.highlightedOrderId} />
         )}
-        {view.name === 'account' && <AccountOrdersPage mode="account" />}
+        {view.name === 'account' && (
+          <AccountOrdersPage mode="account" initialTab={view.initialTab} />
+        )}
       </div>
 
       <Footer />
