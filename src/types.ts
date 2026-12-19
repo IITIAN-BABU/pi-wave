@@ -117,6 +117,10 @@ export interface Address {
   state: string;
   addressType?: AddressType;
   isDefault?: boolean;
+  coordinates?: {
+    lat: number;
+    lng: number;
+  };
 }
 
 export type PaymentMethod = 'upi' | 'card' | 'netbanking' | 'cod';

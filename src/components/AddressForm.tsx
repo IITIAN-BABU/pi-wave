@@ -1,5 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Briefcase, CheckCircle2, Home, Loader2, MapPin } from 'lucide-react';
+import {
+  AlertCircle,
+  Briefcase,
+  CheckCircle2,
+  Home,
+  Loader2,
+  LocateFixed,
+  MapPin,
+} from 'lucide-react';
 import type { Address, AddressType } from '../types';
 import { INDIAN_STATES_AND_UTS, normalizeIndianState } from '../data/indianStates';
 
@@ -47,11 +55,25 @@ export const AddressForm: React.FC<AddressFormProps> = ({
   const [isDefault, setIsDefault] = useState<boolean>(
     initialAddress?.isDefault ?? forceDefaultCheckbox
   );
+  const [coordinates, setCoordinates] = useState<{ lat: number; lng: number } | undefined>(
+    initialAddress?.coordinates
+  );
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pinStatus, setPinStatus] = useState<'idle' | 'loading' | 'found' | 'not-found'>('idle');
   const [pinHint, setPinHint] = useState('');
+  const [geoLoading, setGeoLoading] = useState(false);
+  const [geoStatus, setGeoStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  const [geoMessage, setGeoMessage] = useState('');
   const lastLookedUpPinRef = useRef<string>(initialAddress?.pincode ?? '');
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const clean = pincode.trim();
@@ -138,6 +160,156 @@ export const AddressForm: React.FC<AddressFormProps> = ({
     });
   };
 
+  const handleUseCurrentLocation = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGeoStatus('error');
+      setGeoMessage(
+        'Location detection is not supported in this browser. Please enter your 6-digit PIN code manually.'
+      );
+      return;
+    }
+
+    setGeoLoading(true);
+    setGeoStatus('idle');
+    setGeoMessage('');
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const lat = Number(position.coords.latitude.toFixed(6));
+        const lng = Number(position.coords.longitude.toFixed(6));
+
+        try {
+          const response = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+              String(lat)
+            )}&lon=${encodeURIComponent(String(lng))}&addressdetails=1`,
+            {
+              headers: {
+                Accept: 'application/json',
+              },
+            }
+          );
+
+          if (!response.ok) {
+            throw new Error('Reverse geocoding failed');
+          }
+
+          const data = (await response.json()) as {
+            address?: {
+              postcode?: string;
+              city?: string;
+              town?: string;
+              village?: string;
+              state_district?: string;
+              county?: string;
+              state?: string;
+              road?: string;
+              suburb?: string;
+              neighbourhood?: string;
+              hamlet?: string;
+            };
+          };
+
+          if (!isMountedRef.current) return;
+
+          setCoordinates({ lat, lng });
+
+          const addr = data?.address ?? {};
+          const rawPin = String(addr.postcode ?? '').replace(/\D/g, '').slice(0, 6);
+          const detectedCity =
+            addr.city?.trim() ||
+            addr.town?.trim() ||
+            addr.village?.trim() ||
+            addr.state_district?.trim() ||
+            addr.county?.trim() ||
+            '';
+          const detectedState = normalizeIndianState(addr.state);
+          const areaParts = Array.from(
+            new Set(
+              [addr.road, addr.suburb, addr.neighbourhood, addr.hamlet]
+                .map((part) => part?.trim() || '')
+                .filter(Boolean)
+            )
+          );
+          const detectedArea = areaParts.join(', ');
+
+          const clearedFields: Record<string, string> = {};
+          if (rawPin.length === 6) {
+            // Only skip backup India Post API lookup if Nominatim already supplied both city and state
+            if (detectedCity && detectedState) {
+              lastLookedUpPinRef.current = rawPin;
+              setPinStatus('found');
+              setPinHint([detectedCity, detectedState].filter(Boolean).join(', '));
+            }
+            setPincode(rawPin);
+            clearedFields.pincode = '';
+          }
+          if (detectedCity) {
+            setCity(detectedCity);
+            clearedFields.city = '';
+          }
+          if (detectedState) {
+            setStateName(detectedState);
+            clearedFields.state = '';
+          }
+          if (detectedArea) {
+            setLine2(detectedArea);
+            clearedFields.line2 = '';
+          }
+
+          if (Object.keys(clearedFields).length > 0) {
+            setErrors((prev) => {
+              const next = { ...prev };
+              for (const key of Object.keys(clearedFields)) {
+                delete next[key];
+              }
+              return next;
+            });
+          }
+
+          setGeoStatus('success');
+          if (rawPin.length === 6 || detectedCity || detectedArea) {
+            setGeoMessage('Location detected. Add your house no. or landmark, then save.');
+          } else {
+            setGeoMessage(
+              'GPS coordinates captured, but street details were incomplete. Please enter your 6-digit PIN code manually.'
+            );
+          }
+        } catch {
+          if (!isMountedRef.current) return;
+          setCoordinates({ lat, lng });
+          setGeoStatus('error');
+          setGeoMessage(
+            'Could not fetch address details from your location. Please enter your 6-digit PIN code manually.'
+          );
+        } finally {
+          if (isMountedRef.current) {
+            setGeoLoading(false);
+          }
+        }
+      },
+      (geoError) => {
+        if (!isMountedRef.current) return;
+        setGeoLoading(false);
+        setGeoStatus('error');
+        if (geoError.code === geoError.PERMISSION_DENIED) {
+          setGeoMessage(
+            'Location permission denied. Please allow location access in your browser or enter your address manually.'
+          );
+        } else {
+          setGeoMessage(
+            'Unable to detect your location right now. Please enter your 6-digit PIN code manually.'
+          );
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0,
+      }
+    );
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const nextErrors: Record<string, string> = {};
@@ -178,6 +350,7 @@ export const AddressForm: React.FC<AddressFormProps> = ({
       state: stateName,
       addressType,
       isDefault,
+      ...(coordinates ? { coordinates } : {}),
     });
   };
 
@@ -206,6 +379,46 @@ export const AddressForm: React.FC<AddressFormProps> = ({
           />
           {errors.fullName && (
             <p className="mt-1 text-[11px] font-medium text-[#CC0C39]">{errors.fullName}</p>
+          )}
+        </div>
+
+        {/* Use My Current Location */}
+        <div className="sm:col-span-2">
+          <button
+            type="button"
+            onClick={handleUseCurrentLocation}
+            disabled={geoLoading}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-[#131921]/20 bg-[#F8FAFC] hover:bg-[#FFF8EB] hover:border-[#FF9900] text-[#131921] text-xs sm:text-sm font-semibold transition-colors disabled:opacity-65 disabled:cursor-not-allowed cursor-pointer"
+          >
+            {geoLoading ? (
+              <>
+                <Loader2 size={16} className="animate-spin text-[#FF9900] shrink-0" />
+                <span>Detecting location...</span>
+              </>
+            ) : (
+              <>
+                <LocateFixed size={16} className="text-[#FF9900] shrink-0" />
+                <span>Use my current location</span>
+              </>
+            )}
+          </button>
+
+          {geoStatus !== 'idle' && geoMessage && (
+            <p
+              role={geoStatus === 'error' ? 'alert' : 'status'}
+              className={`mt-2 flex items-start gap-1.5 rounded-md px-3 py-2 text-[11px] leading-relaxed border ${
+                geoStatus === 'success'
+                  ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]'
+                  : 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
+              }`}
+            >
+              {geoStatus === 'success' ? (
+                <CheckCircle2 size={14} className="shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle size={14} className="shrink-0 mt-0.5" />
+              )}
+              <span>{geoMessage}</span>
+            </p>
           )}
         </div>
 
