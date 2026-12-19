@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Pi Wave">
+  <rect width="512" height="512" fill="#131921" />
+  <!-- Geometric Pi crossbar -->
+  <rect x="136" y="138" width="240" height="38" rx="19" fill="#FF9900" />
+  <!-- Left vertical leg -->
+  <rect x="182" y="170" width="38" height="148" rx="16" fill="#FF9900" />
+  <!-- Right leg with clean outward curl -->
+  <path d="M292 170 H330 V278 C330 295 339 304 354 304 C362 304 369 301 374 297 V328 C366 335 354 339 341 339 C309 339 292 318 292 280 Z" fill="#FF9900" />
+  <!-- Subtle wave accent underline -->
+  <path d="M138 378 C180 348, 222 408, 266 378 C310 348, 348 398, 378 368" fill="none" stroke="#F3A847" stroke-width="20" stroke-linecap="round" />
+</svg>

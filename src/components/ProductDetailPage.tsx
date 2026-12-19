@@ -167,7 +167,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ productId 
               <div
                 onMouseMove={handleMouseMove}
                 onMouseLeave={() => setZoomPos(null)}
-                className="relative flex-1 aspect-[4/3] bg-[#F8F9FA] border border-[#E5E7EB] rounded-md overflow-hidden cursor-crosshair flex items-center justify-center p-4"
+                className="relative flex-1 w-full aspect-square max-h-[480px] bg-white border border-[#E5E7EB] rounded-md overflow-hidden cursor-crosshair flex items-center justify-center p-4"
               >
                 <div
                   className="w-full h-full transition-transform duration-150"
@@ -429,7 +429,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ productId 
                   onClick={() =>
                     addToCart(product.id, quantity, selectedColor, selectedSize)
                   }
-                  className="w-full py-2.5 px-4 rounded-full bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-sm font-semibold transition-colors cursor-pointer"
+                  className="w-full min-h-[44px] py-2.5 px-4 rounded-full bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-[#0F1111] text-sm font-semibold transition-colors cursor-pointer"
                 >
                   Add to Cart
                 </button>
@@ -438,7 +438,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ productId 
                   onClick={() =>
                     buyNow(product.id, quantity, selectedColor, selectedSize)
                   }
-                  className="w-full py-2.5 px-4 rounded-full bg-[#FFA41C] hover:bg-[#FA8900] border border-[#FF8F00] text-[#0F1111] text-sm font-semibold transition-colors cursor-pointer"
+                  className="w-full min-h-[44px] py-2.5 px-4 rounded-full bg-[#FFA41C] hover:bg-[#FA8900] border border-[#FF8F00] text-[#0F1111] text-sm font-semibold transition-colors cursor-pointer"
                 >
                   Buy Now
                 </button>

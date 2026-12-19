@@ -19,6 +19,7 @@ import type { Address, Category } from '../types';
 import { formatFullAddressLine, getFirstName } from '../data/indianStates';
 import { AddressForm } from './AddressForm';
 import { PiWaveLogo } from './PiWaveLogo';
+import { HeaderInstallButton } from './PWAInstallUI';
 import { UserAvatar } from './UserAvatar';
 
 export const Header: React.FC = () => {
@@ -258,6 +259,7 @@ export const Header: React.FC = () => {
 
             {/* Right Controls */}
             <div className="flex items-center gap-1.5 sm:gap-2.5 ml-auto shrink-0">
+              <HeaderInstallButton />
               {isAdmin && (
                 <button
                   type="button"

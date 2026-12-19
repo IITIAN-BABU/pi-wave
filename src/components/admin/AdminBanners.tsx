@@ -256,6 +256,12 @@ export const AdminBanners: React.FC = () => {
               <p className="text-xs text-[#64748B]">
                 Target: <span className="font-semibold text-[#334155]">{b.categoryTarget}</span> · CTA: {b.ctaLabel}
               </p>
+              <p className="text-[11px] text-[#64748B]">
+                Mobile image:{' '}
+                <span className={b.mobileImageUrl?.trim() ? 'font-semibold text-[#047857]' : 'text-[#94A3B8]'}>
+                  {b.mobileImageUrl?.trim() ? 'Custom uploaded' : 'Using desktop fallback'}
+                </span>
+              </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <div className="flex items-center gap-0.5 mr-1">
@@ -394,9 +400,14 @@ export const AdminBanners: React.FC = () => {
                 </div>
               </div>
               <div>
-                <label className="block font-bold text-[#131921] mb-1">
-                  Desktop Image URL *
-                </label>
+                <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+                  <label className="block font-bold text-[#131921]">
+                    Desktop Banner Image URL *
+                  </label>
+                  <span className="text-[10px] font-medium text-[#64748B]">
+                    Recommended: 1600×900 or 942×510
+                  </span>
+                </div>
                 <input
                   type="text"
                   required
@@ -409,7 +420,7 @@ export const AdminBanners: React.FC = () => {
                   <div className="mt-2 aspect-[16/9] w-full rounded border border-[#E2E8F0] overflow-hidden bg-[#131921]">
                     <img
                       src={imageUrl.trim()}
-                      alt="Banner preview"
+                      alt="Desktop banner preview"
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
@@ -417,16 +428,31 @@ export const AdminBanners: React.FC = () => {
                 )}
               </div>
               <div>
-                <label className="block font-bold text-[#131921] mb-1">
-                  Mobile Image URL (optional)
-                </label>
+                <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+                  <label className="block font-bold text-[#131921]">
+                    Mobile Banner Image URL (optional)
+                  </label>
+                  <span className="text-[10px] font-medium text-[#64748B]">
+                    Recommended: 800×450 or 4:3
+                  </span>
+                </div>
                 <input
                   type="text"
                   value={mobileImageUrl}
                   onChange={(e) => setMobileImageUrl(e.target.value)}
-                  placeholder="Optional smaller image for mobile"
+                  placeholder="Optional mobile crop (falls back to desktop image)"
                   className="w-full px-3 py-2 border border-[#CBD5E1] rounded-md focus:outline-none focus:ring-2 focus:ring-[#FF9900]"
                 />
+                {mobileImageUrl.trim() && (
+                  <div className="mt-2 max-w-[260px] aspect-[16/9] w-full rounded border border-[#E2E8F0] overflow-hidden bg-[#131921]">
+                    <img
+                      src={mobileImageUrl.trim()}
+                      alt="Mobile banner preview"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
               </div>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input

@@ -320,7 +320,7 @@ export const ProductListingPage: React.FC = () => {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
               {filteredProducts.map((product) => {
                 const discount = getDiscountPercent(product.price, product.mrp);
                 return (
@@ -331,7 +331,7 @@ export const ProductListingPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => navigateToProduct(product.id)}
-                      className="aspect-[4/3] w-full bg-[#F8F9FA] p-3 overflow-hidden cursor-pointer group"
+                      className="aspect-square w-full bg-white p-2 sm:p-3 border-b border-[#F3F4F6] overflow-hidden cursor-pointer group"
                     >
                       <ProductVisual
                         product={product}
@@ -339,22 +339,22 @@ export const ProductListingPage: React.FC = () => {
                       />
                     </button>
 
-                    <div className="p-4 flex flex-col flex-1">
-                      <p className="text-[11px] font-semibold text-[#565959] mb-1">
+                    <div className="p-2.5 sm:p-3.5 flex flex-col flex-1">
+                      <p className="text-[10px] sm:text-[11px] font-semibold text-[#565959] mb-1 truncate">
                         {product.brand}
-                        <span aria-hidden="true" className="mx-1.5 text-[#D5D9D9]">·</span>
+                        <span aria-hidden="true" className="mx-1 text-[#D5D9D9]">·</span>
                         {product.category}
                       </p>
 
                       <button
                         type="button"
                         onClick={() => navigateToProduct(product.id)}
-                        className="text-left text-[14px] font-semibold text-[#0F1111] hover:text-[#C7511F] leading-snug line-clamp-2 mb-1.5 cursor-pointer"
+                        className="text-left text-[12px] sm:text-[13px] font-semibold text-[#0F1111] hover:text-[#C7511F] leading-snug line-clamp-2 mb-1.5 cursor-pointer"
                       >
                         {product.title}
                       </button>
 
-                      <div className="mb-2">
+                      <div className="mb-1.5 sm:mb-2">
                         <StarRating
                           rating={product.rating}
                           reviewCount={product.reviewCount}
@@ -363,23 +363,23 @@ export const ProductListingPage: React.FC = () => {
                       </div>
 
                       <div className="mt-auto pt-1">
-                        <div className="flex items-baseline flex-wrap gap-x-2 gap-y-0.5 tabular-nums">
-                          <span className="text-[20px] font-bold text-[#0F1111]">
+                        <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-0.5 tabular-nums">
+                          <span className="text-[15px] sm:text-[18px] font-bold text-[#0F1111]">
                             {formatINR(product.price)}
                           </span>
                           {product.mrp > product.price && (
                             <>
-                              <span className="text-xs text-[#565959] line-through">
+                              <span className="text-[10px] sm:text-xs text-[#565959] line-through">
                                 {formatINR(product.mrp)}
                               </span>
-                              <span className="text-xs font-bold text-[#CC0C39]">
+                              <span className="text-[10px] sm:text-xs font-bold text-[#CC0C39]">
                                 ({discount}% off)
                               </span>
                             </>
                           )}
                         </div>
 
-                        <p className="text-xs text-[#565959] mt-1.5">
+                        <p className="hidden sm:block text-xs text-[#565959] mt-1.5">
                           FREE delivery{' '}
                           <span className="font-semibold text-[#0F1111]">
                             {getDeliveryDateLabel(product.deliveryDays)}
@@ -390,9 +390,9 @@ export const ProductListingPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => addToCart(product.id, 1)}
-                          className="mt-3 w-full py-2 px-4 rounded-md bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[13px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          className="mt-2.5 w-full min-h-[40px] sm:min-h-[38px] py-1.5 px-2.5 sm:px-3 rounded-md bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                         >
-                          <ShoppingBag size={14} /> Add to Cart
+                          <ShoppingBag size={13} /> Add to Cart
                         </button>
                       </div>
                     </div>

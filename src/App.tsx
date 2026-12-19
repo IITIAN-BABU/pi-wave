@@ -6,6 +6,7 @@
 import React from 'react';
 import { CheckCircle2, Mail, Phone, Wrench, X } from 'lucide-react';
 import { StoreProvider, useStore } from './context/StoreContext';
+import { PWAInstallProvider } from './context/PWAInstallContext';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { HomePage } from './components/HomePage';
@@ -16,6 +17,7 @@ import { CheckoutPage } from './components/CheckoutPage';
 import { AccountOrdersPage } from './components/AccountOrdersPage';
 import { AdminPanel } from './components/admin/AdminPanel';
 import { PiWaveLogo } from './components/PiWaveLogo';
+import { MobileInstallBanner } from './components/PWAInstallUI';
 
 const ToastBanner: React.FC = () => {
   const { toast, dismissToast } = useStore();
@@ -25,7 +27,7 @@ const ToastBanner: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-5 right-5 z-[60] max-w-sm bg-[#131921] text-white px-4 py-3 rounded-md shadow-xl border border-white/15 flex items-center gap-3 animate-pw-fade-in"
+      className="fixed bottom-20 md:bottom-5 right-4 sm:right-5 z-[60] max-w-sm bg-[#131921] text-white px-4 py-3 rounded-md shadow-xl border border-white/15 flex items-center gap-3 animate-pw-fade-in"
     >
       <CheckCircle2 size={18} className="text-[#FF9900] shrink-0" />
       <span className="text-xs sm:text-sm leading-snug flex-1">{toast.text}</span>
@@ -113,7 +115,7 @@ const AppShell: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#EAEDED] text-[#0F1111]">
+    <div className="min-h-screen flex flex-col bg-[#EAEDED] text-[#0F1111] overflow-x-clip">
       <Header />
 
       <div className="flex-1">
@@ -135,6 +137,7 @@ const AppShell: React.FC = () => {
       </div>
 
       <Footer />
+      <MobileInstallBanner />
       <ToastBanner />
     </div>
   );
@@ -142,8 +145,10 @@ const AppShell: React.FC = () => {
 
 export default function App() {
   return (
-    <StoreProvider>
-      <AppShell />
-    </StoreProvider>
+    <PWAInstallProvider>
+      <StoreProvider>
+        <AppShell />
+      </StoreProvider>
+    </PWAInstallProvider>
   );
 }

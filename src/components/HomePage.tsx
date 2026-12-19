@@ -71,12 +71,12 @@ const ProductCarousel: React.FC<ProductCarouselProps> = ({
             return (
               <article
                 key={product.id}
-                className="w-[210px] sm:w-[235px] shrink-0 flex flex-col border border-[#EAEDED] hover:border-[#D5D9D9] hover:shadow-md transition-all duration-200 bg-white rounded-sm overflow-hidden"
+                className="w-[164px] sm:w-[215px] lg:w-[235px] shrink-0 flex flex-col border border-[#EAEDED] hover:border-[#D5D9D9] hover:shadow-md transition-all duration-200 bg-white rounded-sm overflow-hidden"
               >
                 <button
                   type="button"
                   onClick={() => navigateToProduct(product.id)}
-                  className="aspect-[4/3] w-full bg-[#F8F9FA] p-2.5 overflow-hidden cursor-pointer group/img"
+                  className="aspect-square w-full bg-white p-2 sm:p-3 border-b border-[#F3F4F6] overflow-hidden cursor-pointer group/img"
                 >
                   <ProductVisual
                     product={product}
@@ -84,28 +84,28 @@ const ProductCarousel: React.FC<ProductCarouselProps> = ({
                     compact
                   />
                 </button>
-                <div className="p-3 flex flex-col flex-1 gap-1.5">
+                <div className="p-2.5 sm:p-3 flex flex-col flex-1 gap-1.5">
                   {showDealTag && discount > 0 && (
-                    <div className="flex items-center gap-2 text-[11px] font-bold">
+                    <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-bold">
                       <span className="text-[#CC0C39] tabular-nums">{discount}% off</span>
                       <span aria-hidden="true" className="text-[#D5D9D9]">·</span>
-                      <span className="text-[#565959] font-medium">Limited time</span>
+                      <span className="text-[#565959] font-medium truncate">Limited time</span>
                     </div>
                   )}
                   <button
                     type="button"
                     onClick={() => navigateToProduct(product.id)}
-                    className="text-left text-[13px] font-semibold text-[#0F1111] hover:text-[#C7511F] line-clamp-2 leading-snug cursor-pointer"
+                    className="text-left text-[12px] sm:text-[13px] font-semibold text-[#0F1111] hover:text-[#C7511F] line-clamp-2 leading-snug cursor-pointer"
                   >
                     {product.shortTitle}
                   </button>
                   <StarRating rating={product.rating} reviewCount={product.reviewCount} size="xs" />
-                  <div className="flex items-baseline gap-1.5 mt-auto pt-1 tabular-nums">
-                    <span className="text-[16px] font-bold text-[#0F1111]">
+                  <div className="flex items-baseline flex-wrap gap-x-1.5 mt-auto pt-1 tabular-nums">
+                    <span className="text-[14px] sm:text-[16px] font-bold text-[#0F1111]">
                       {formatINR(product.price)}
                     </span>
                     {product.mrp > product.price && (
-                      <span className="text-[11px] text-[#565959] line-through">
+                      <span className="text-[10px] sm:text-[11px] text-[#565959] line-through">
                         {formatINR(product.mrp)}
                       </span>
                     )}
@@ -113,7 +113,7 @@ const ProductCarousel: React.FC<ProductCarouselProps> = ({
                   <button
                     type="button"
                     onClick={() => addToCart(product.id, 1)}
-                    className="mt-1.5 w-full py-1.5 px-3 rounded-md bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className="mt-1.5 w-full min-h-[40px] sm:min-h-[36px] py-1.5 px-2.5 sm:px-3 rounded-md bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <ShoppingBag size={13} /> Add to Cart
                   </button>
@@ -167,44 +167,50 @@ export const HomePage: React.FC = () => {
       {/* Full-Width Auto-Sliding Hero Banner Carousel */}
       {slide && (
         <section
-          className="relative w-full h-[360px] sm:h-[430px] lg:h-[500px] overflow-hidden bg-[#131921]"
+          className="relative w-full aspect-[16/9] min-h-[260px] max-h-[340px] sm:max-h-[420px] md:aspect-[16/9] md:max-h-[500px] lg:max-h-[520px] overflow-hidden bg-[#131921]"
           onMouseEnter={() => setPaused(true)}
           onMouseLeave={() => setPaused(false)}
           aria-label="Featured promotions"
         >
-          {heroSlides.map((s, idx) => (
-            <div
-              key={s.id}
-              className={`absolute inset-0 transition-opacity duration-700 ${
-                idx === safeIndex ? 'opacity-100 z-0' : 'opacity-0 pointer-events-none'
-              }`}
-            >
-              <picture className="block w-full h-full">
-                {s.mobileImageUrl && (
-                  <source media="(max-width: 639px)" srcSet={s.mobileImageUrl} />
-                )}
+          {heroSlides.map((s, idx) => {
+            const mobileSrc = s.mobileImageUrl?.trim() || s.imageUrl;
+            return (
+              <div
+                key={s.id}
+                className={`absolute inset-0 transition-opacity duration-700 ${
+                  idx === safeIndex ? 'opacity-100 z-0' : 'opacity-0 pointer-events-none'
+                }`}
+              >
+                {/* Desktop Banner Image (>= 768px) */}
                 <img
                   src={s.imageUrl}
                   alt={s.headline}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover object-center"
+                  className="hidden md:block w-full h-full object-cover object-center"
                 />
-              </picture>
-              {/* Measured contrast scrim so white typography always has crisp contrast */}
-              <div
-                className="absolute inset-0"
-                style={{
-                  background: s.hasLeftMask
-                    ? 'linear-gradient(90deg, rgba(19,25,33,0.97) 0%, rgba(19,25,33,0.93) 44%, rgba(19,25,33,0.42) 66%, rgba(19,25,33,0.12) 100%)'
-                    : 'linear-gradient(90deg, rgba(19,25,33,0.88) 0%, rgba(19,25,33,0.58) 46%, rgba(19,25,33,0.08) 100%)',
-                }}
-              />
-            </div>
-          ))}
+                {/* Mobile Banner Image (< 768px, gracefully falls back to desktop image) */}
+                <img
+                  src={mobileSrc}
+                  alt={s.headline}
+                  referrerPolicy="no-referrer"
+                  className="block md:hidden w-full h-full object-cover object-center"
+                />
+                {/* Measured contrast scrim so white typography always has crisp contrast */}
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    background: s.hasLeftMask
+                      ? 'linear-gradient(90deg, rgba(19,25,33,0.94) 0%, rgba(19,25,33,0.82) 48%, rgba(19,25,33,0.34) 76%, rgba(19,25,33,0.12) 100%)'
+                      : 'linear-gradient(90deg, rgba(19,25,33,0.88) 0%, rgba(19,25,33,0.58) 50%, rgba(19,25,33,0.1) 100%)',
+                  }}
+                />
+              </div>
+            );
+          })}
 
-          {/* Bottom fade into #EAEDED canvas */}
+          {/* Bottom fade into #EAEDED canvas (desktop overlap blend) */}
           <div
-            className="absolute inset-x-0 bottom-0 h-36 z-10 pointer-events-none"
+            className="hidden md:block absolute inset-x-0 bottom-0 h-36 z-10 pointer-events-none"
             style={{
               background:
                 'linear-gradient(to bottom, rgba(234,237,237,0) 0%, rgba(234,237,237,0.72) 68%, rgba(234,237,237,1) 100%)',
@@ -212,18 +218,22 @@ export const HomePage: React.FC = () => {
           />
 
           {/* Hero Copy Overlay */}
-          <div className="relative z-10 h-full flex items-start sm:items-center pt-10 sm:pt-0 pb-20 sm:pb-24 lg:pb-28 px-6 sm:px-14 lg:px-16 max-w-2xl">
+          <div className="relative z-10 h-full flex items-center py-6 md:pb-24 lg:pb-28 px-11 sm:px-14 lg:px-16 max-w-2xl">
             <div key={slide.id} className="animate-pw-fade-in">
-              <p className="text-xs sm:text-[13px] font-semibold text-[#F3A847] tracking-wide mb-2">
-                {slide.eyebrow}
-              </p>
-              <h1 className="font-display text-2xl sm:text-4xl lg:text-[42px] font-bold text-white leading-[1.12] [text-wrap:balance] mb-3">
+              {slide.eyebrow && (
+                <p className="text-[11px] sm:text-[13px] font-semibold text-[#F3A847] tracking-wide mb-1.5 sm:mb-2">
+                  {slide.eyebrow}
+                </p>
+              )}
+              <h1 className="font-display text-xl sm:text-3xl lg:text-[42px] font-bold text-white leading-[1.14] [text-wrap:balance] mb-2 sm:mb-3 line-clamp-2 sm:line-clamp-none">
                 {slide.headline}
               </h1>
-              <p className="text-xs sm:text-[15px] text-white/85 leading-relaxed max-w-lg mb-5">
-                {slide.subcopy}
-              </p>
-              <div className="flex flex-wrap items-center gap-3">
+              {slide.subcopy && (
+                <p className="hidden sm:block text-xs sm:text-[15px] text-white/85 leading-relaxed max-w-lg mb-5">
+                  {slide.subcopy}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() =>
@@ -232,14 +242,14 @@ export const HomePage: React.FC = () => {
                       dealsOnly: Boolean(slide.dealsOnly),
                     })
                   }
-                  className="px-5 py-2.5 rounded-md bg-[#FF9900] hover:bg-[#F3A847] text-[#131921] font-bold text-sm transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[40px] sm:min-h-[44px] px-4 sm:px-5 py-2 rounded-md bg-[#FF9900] hover:bg-[#F3A847] text-[#131921] font-bold text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap"
                 >
                   {slide.ctaLabel}
                 </button>
                 <button
                   type="button"
                   onClick={() => navigateToListing({ dealsOnly: true })}
-                  className="px-4 py-2.5 rounded-md bg-white/10 hover:bg-white/20 text-white font-semibold text-sm border border-white/25 transition-colors cursor-pointer whitespace-nowrap"
+                  className="hidden sm:inline-flex items-center min-h-[44px] px-4 py-2 rounded-md bg-white/10 hover:bg-white/20 text-white font-semibold text-sm border border-white/25 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   View Today&apos;s Deals
                 </button>
@@ -256,21 +266,21 @@ export const HomePage: React.FC = () => {
                   setActiveSlide((prev) => (prev - 1 + slideCount) % slideCount)
                 }
                 aria-label="Previous banner"
-                className="absolute left-2 sm:left-3 top-[38%] -translate-y-1/2 z-20 p-2 sm:p-2.5 rounded-md bg-black/25 hover:bg-black/45 text-white transition-colors cursor-pointer"
+                className="absolute left-1.5 sm:left-3 top-1/2 md:top-[38%] -translate-y-1/2 z-20 p-1.5 sm:p-2.5 rounded-md bg-black/30 hover:bg-black/50 text-white transition-colors cursor-pointer"
               >
-                <ChevronLeft size={24} />
+                <ChevronLeft size={20} className="sm:w-6 sm:h-6" />
               </button>
               <button
                 type="button"
                 onClick={() => setActiveSlide((prev) => (prev + 1) % slideCount)}
                 aria-label="Next banner"
-                className="absolute right-2 sm:right-3 top-[38%] -translate-y-1/2 z-20 p-2 sm:p-2.5 rounded-md bg-black/25 hover:bg-black/45 text-white transition-colors cursor-pointer"
+                className="absolute right-1.5 sm:right-3 top-1/2 md:top-[38%] -translate-y-1/2 z-20 p-1.5 sm:p-2.5 rounded-md bg-black/30 hover:bg-black/50 text-white transition-colors cursor-pointer"
               >
-                <ChevronRight size={24} />
+                <ChevronRight size={20} className="sm:w-6 sm:h-6" />
               </button>
 
               {/* Slide Indicators */}
-              <div className="absolute right-6 bottom-28 sm:bottom-36 z-20 flex items-center gap-2">
+              <div className="absolute right-4 sm:right-6 bottom-3 md:bottom-28 lg:bottom-36 z-20 flex items-center gap-1.5 sm:gap-2">
                 {heroSlides.map((s, idx) => (
                   <button
                     key={s.id}
@@ -278,7 +288,7 @@ export const HomePage: React.FC = () => {
                     onClick={() => setActiveSlide(idx)}
                     aria-label={`Show banner ${idx + 1}: ${s.eyebrow}`}
                     className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                      idx === safeIndex ? 'w-7 bg-[#FF9900]' : 'w-2.5 bg-white/50 hover:bg-white/80'
+                      idx === safeIndex ? 'w-6 sm:w-7 bg-[#FF9900]' : 'w-2 sm:w-2.5 bg-white/50 hover:bg-white/80'
                     }`}
                   />
                 ))}
@@ -288,8 +298,8 @@ export const HomePage: React.FC = () => {
         </section>
       )}
 
-      {/* 4-Column Category Quad-Cards Overlapping Hero Banner */}
-      <section className="relative z-20 -mt-16 sm:-mt-24 lg:-mt-28 px-3 sm:px-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+      {/* 4-Column Category Quad-Cards (cleanly spaced on mobile, overlapping hero on desktop) */}
+      <section className="relative z-20 mt-3 sm:mt-4 md:-mt-20 lg:-mt-28 px-3 sm:px-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
         {QUAD_CARDS.map((card) => (
           <div
             key={card.id}
@@ -310,7 +320,7 @@ export const HomePage: React.FC = () => {
                       onClick={() => navigateToProduct(prod.id)}
                       className="text-left group cursor-pointer"
                     >
-                      <div className="aspect-[4/3] w-full bg-[#F7F8F8] overflow-hidden rounded-[2px] p-1">
+                      <div className="aspect-[16/10] w-full bg-[#F7F8F8] overflow-hidden rounded-[2px] p-1">
                         <ProductVisual
                           product={prod}
                           className="group-hover:scale-[1.04] transition-transform duration-200"
