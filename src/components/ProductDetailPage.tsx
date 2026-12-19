@@ -28,6 +28,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ productId 
     buyNow,
     addReview,
     location,
+    user,
     setLocationModalOpen,
   } = useStore();
 
@@ -389,9 +390,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ productId 
                   className="inline-flex items-center gap-1 text-[#007185] hover:text-[#C7511F] cursor-pointer tabular-nums"
                 >
                   <MapPin size={14} />{' '}
-                  {location.city && location.pincode
+                  {user.isSignedIn && location.city && location.pincode
                     ? `Deliver to ${location.city} - ${location.pincode}`
-                    : 'Select your address'}
+                    : user.isSignedIn
+                    ? '+ Add Address'
+                    : 'Select location'}
                 </button>
               </div>
 

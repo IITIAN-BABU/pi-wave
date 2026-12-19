@@ -1008,9 +1008,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const navigateToAccount = (initialTab?: 'signin' | 'signup', section?: AccountSection) => {
     syncUrlPath('/');
-    setView({ name: 'account', initialTab, section });
+    if (section === 'addresses' && !persistedRef.current.user.isSignedIn) {
+      setView({ name: 'account', initialTab: 'signin' });
+    } else {
+      setView({ name: 'account', initialTab, section });
+    }
     setMobileMenuOpen(false);
     scrollToTop();
+  };
+
+  const handleSetLocationModalOpen = (open: boolean) => {
+    if (open && !persistedRef.current.user.isSignedIn) {
+      navigateToAccount('signin');
+      return;
+    }
+    setLocationModalOpen(open);
   };
 
   const navigateToAdmin = () => {
@@ -1571,6 +1583,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         location: { city: '', pincode: '' },
         user: { name: '', email: '', phone: '', photoURL: '', isSignedIn: false },
       }));
+      setLocationModalOpen(false);
       syncUrlPath('/');
       setView({ name: 'home' });
       showToast('Signed out of Pi Wave');
@@ -1718,7 +1731,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         showToast,
         dismissToast: () => setToast(null),
         isLocationModalOpen,
-        setLocationModalOpen,
+        setLocationModalOpen: handleSetLocationModalOpen,
         isMobileMenuOpen,
         setMobileMenuOpen,
       }}

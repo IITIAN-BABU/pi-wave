@@ -67,8 +67,11 @@ export const Header: React.FC = () => {
     if (!isLocationModalOpen) {
       setModalMode('list');
       setEditingAddr(undefined);
+    } else if (user.isSignedIn && addresses.length === 0) {
+      setEditingAddr(undefined);
+      setModalMode('add');
     }
-  }, [isLocationModalOpen]);
+  }, [isLocationModalOpen, user.isSignedIn, addresses.length]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -103,21 +106,28 @@ export const Header: React.FC = () => {
     }
   };
 
-  const headerDeliverLine1 = defaultAddress
+  const handleLocationClick = () => {
+    if (!user.isSignedIn) {
+      navigateToAccount('signin');
+      return;
+    }
+    setLocationModalOpen(true);
+  };
+
+  const hasSavedDefault = user.isSignedIn && Boolean(defaultAddress);
+  const headerDeliverLine1 = hasSavedDefault && defaultAddress
     ? `Deliver to ${getFirstName(defaultAddress.fullName) || 'Customer'}`
-    : location.city && location.pincode
-    ? 'Deliver to'
-    : 'Select your address';
-  const headerDeliverLine2 = defaultAddress
+    : '';
+  const headerDeliverLine2 = hasSavedDefault && defaultAddress
     ? `${defaultAddress.city} - ${defaultAddress.pincode}`
-    : location.city && location.pincode
-    ? `${location.city} - ${location.pincode}`
-    : 'Add Delivery Address';
-  const mobileDeliverLabel = defaultAddress
+    : user.isSignedIn
+    ? '+ Add Address'
+    : 'Select location';
+  const mobileDeliverLabel = hasSavedDefault && defaultAddress
     ? `${defaultAddress.city} - ${defaultAddress.pincode}`
-    : location.city && location.pincode
-    ? `${location.city} - ${location.pincode}`
-    : 'Add address';
+    : user.isSignedIn
+    ? '+ Add Address'
+    : 'Select location';
 
   const activeCategories = storeCategories.filter((c) => c.active);
   const subNavItems: { label: string; action: () => void }[] = [
@@ -181,18 +191,33 @@ export const Header: React.FC = () => {
             {/* Deliver to Location Selector */}
             <button
               type="button"
-              onClick={() => setLocationModalOpen(true)}
+              onClick={handleLocationClick}
               className="hidden md:flex items-center gap-1.5 h-10 px-2.5 rounded-md hover:bg-white/10 transition-colors shrink-0 text-left max-w-[195px] cursor-pointer"
             >
-              <MapPin size={16} className="text-[#FF9900] shrink-0" />
-              <span className="leading-tight whitespace-nowrap min-w-0">
-                <span className="block text-[10px] text-[#CBD5E1] truncate">
-                  {headerDeliverLine1}
+              <MapPin
+                size={15}
+                className={user.isSignedIn ? 'text-[#FF9900] shrink-0' : 'text-[#CBD5E1] shrink-0'}
+              />
+              {hasSavedDefault ? (
+                <span className="leading-tight whitespace-nowrap min-w-0">
+                  <span className="block text-[10px] text-[#CBD5E1] truncate">
+                    {headerDeliverLine1}
+                  </span>
+                  <span className="block text-[12px] font-semibold text-white truncate tabular-nums">
+                    {headerDeliverLine2}
+                  </span>
                 </span>
-                <span className="block text-[12px] font-semibold text-white truncate tabular-nums">
+              ) : (
+                <span
+                  className={`text-[12px] whitespace-nowrap truncate ${
+                    user.isSignedIn
+                      ? 'font-semibold text-white'
+                      : 'font-medium text-[#CBD5E1] hover:text-white'
+                  }`}
+                >
                   {headerDeliverLine2}
                 </span>
-              </span>
+              )}
             </button>
 
             {/* Central Search Bar (Desktop & Tablet) */}
@@ -423,7 +448,7 @@ export const Header: React.FC = () => {
             ))}
             <button
               type="button"
-              onClick={() => setLocationModalOpen(true)}
+              onClick={handleLocationClick}
               className="md:hidden ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-[#E5E7EB] whitespace-nowrap shrink-0 tabular-nums cursor-pointer"
             >
               <MapPin size={13} /> {mobileDeliverLabel}
@@ -594,8 +619,8 @@ export const Header: React.FC = () => {
         </div>
       )}
 
-      {/* Deliver To Location / Address Manager Modal */}
-      {isLocationModalOpen && (
+      {/* Deliver To Location / Address Manager Modal (Signed-in users only) */}
+      {user.isSignedIn && isLocationModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             className="fixed inset-0 bg-black/55"

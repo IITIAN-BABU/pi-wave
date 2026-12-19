@@ -38,6 +38,7 @@ export const CheckoutPage: React.FC = () => {
     placeOrder,
     navigateToCart,
     navigateToOrders,
+    navigateToAccount,
     navigateHome,
   } = useStore();
 
@@ -273,25 +274,48 @@ export const CheckoutPage: React.FC = () => {
               <h2 className="font-display text-lg font-bold text-[#0F1111]">
                 1. Delivery address
               </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  if (addressFormMode !== 'closed') {
-                    setAddressFormMode('closed');
-                    setEditingAddress(undefined);
-                  } else {
-                    setEditingAddress(undefined);
-                    setAddressFormMode('add');
-                  }
-                }}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#007185] hover:text-[#C7511F] cursor-pointer"
-              >
-                <Plus size={14} />{' '}
-                {addressFormMode !== 'closed' ? 'Close form' : 'Add New Address'}
-              </button>
+              {user.isSignedIn && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (addressFormMode !== 'closed') {
+                      setAddressFormMode('closed');
+                      setEditingAddress(undefined);
+                    } else {
+                      setEditingAddress(undefined);
+                      setAddressFormMode('add');
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#007185] hover:text-[#C7511F] cursor-pointer"
+                >
+                  <Plus size={14} />{' '}
+                  {addressFormMode !== 'closed' ? 'Close form' : 'Add New Address'}
+                </button>
+              )}
             </div>
 
-            {addresses.length === 0 && addressFormMode === 'closed' && (
+            {!user.isSignedIn && (
+              <div className="py-8 px-4 text-center border border-dashed border-[#D5D9D9] rounded-md bg-[#FAFAFA] space-y-3">
+                <MapPin size={30} className="mx-auto text-[#9CA3AF]" strokeWidth={1.6} />
+                <div>
+                  <p className="font-display font-bold text-sm text-[#0F1111]">
+                    Sign in to add your delivery address
+                  </p>
+                  <p className="text-xs text-[#565959] mt-1">
+                    Please sign in to save and manage your delivery addresses securely.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateToAccount('signin')}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-md bg-[#131921] hover:bg-[#232F3E] text-xs font-bold text-white cursor-pointer"
+                >
+                  Sign in
+                </button>
+              </div>
+            )}
+
+            {user.isSignedIn && addresses.length === 0 && addressFormMode === 'closed' && (
               <div className="py-8 px-4 text-center border border-dashed border-[#D5D9D9] rounded-md bg-[#FAFAFA] space-y-3">
                 <MapPin size={30} className="mx-auto text-[#9CA3AF]" strokeWidth={1.6} />
                 <div>
@@ -315,7 +339,7 @@ export const CheckoutPage: React.FC = () => {
               </div>
             )}
 
-            {addresses.length > 0 && (
+            {user.isSignedIn && addresses.length > 0 && (
               <div className="space-y-2.5">
                 {addresses.map((addr) => {
                   const active = addr.id === selectedAddress?.id;
@@ -396,7 +420,7 @@ export const CheckoutPage: React.FC = () => {
               </div>
             )}
 
-            {addressFormMode !== 'closed' && (
+            {user.isSignedIn && addressFormMode !== 'closed' && (
               <div className="mt-4 pt-4 border-t border-[#EAEDED]">
                 <h3 className="font-display font-bold text-sm text-[#131921] mb-3">
                   {addressFormMode === 'edit' ? 'Edit Delivery Address' : 'Add a New Delivery Address'}
