@@ -14,6 +14,7 @@ import { POPULAR_LOCATIONS } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import type { Category } from '../types';
 import { PiWaveLogo } from './PiWaveLogo';
+import { UserAvatar } from './UserAvatar';
 
 export const Header: React.FC = () => {
   const {
@@ -236,9 +237,12 @@ export const Header: React.FC = () => {
                     <div className="pb-3 border-b border-[#EAEDED]">
                       {user.isSignedIn ? (
                         <div className="flex items-center gap-2.5">
-                          <span className="w-9 h-9 rounded-full bg-[#131921] text-[#FF9900] flex items-center justify-center text-sm font-bold shrink-0">
-                            {(user.name || user.email || 'P').slice(0, 1).toUpperCase()}
-                          </span>
+                          <UserAvatar
+                            name={user.name}
+                            email={user.email}
+                            photoURL={user.photoURL}
+                            size="md"
+                          />
                           <div className="min-w-0">
                             <p className="text-sm font-bold truncate">{user.name}</p>
                             <p className="text-xs text-[#565959] truncate">{user.email}</p>
@@ -420,10 +424,22 @@ export const Header: React.FC = () => {
           />
           <aside className="relative z-10 w-80 max-w-[85vw] bg-white h-full overflow-y-auto shadow-2xl flex flex-col animate-pw-fade-in">
             <div className="bg-[#232F3E] text-white px-5 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <User size={20} />
-                <span className="font-display font-bold text-base">
-                  Hello, {user.isSignedIn ? user.name : 'Sign in'}
+              <div className="flex items-center gap-2.5 min-w-0">
+                {user.isSignedIn ? (
+                  <UserAvatar
+                    name={user.name}
+                    email={user.email}
+                    photoURL={user.photoURL}
+                    size="sm"
+                  />
+                ) : (
+                  <User size={20} />
+                )}
+                <span className="font-display font-bold text-base truncate">
+                  Hello,{' '}
+                  {user.isSignedIn
+                    ? user.name.trim().split(' ')[0] || 'Account'
+                    : 'Sign in'}
                 </span>
               </div>
               <button

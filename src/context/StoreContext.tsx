@@ -7,10 +7,14 @@ import React, {
   useState,
 } from 'react';
 import {
+  GoogleAuthProvider,
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
+  signInWithRedirect,
   signOut as firebaseSignOut,
   updateProfile,
 } from 'firebase/auth';
@@ -216,7 +220,17 @@ export function formatFirebaseAuthError(error: unknown): string {
     case 'auth/network-request-failed':
       return 'Network error. Please check your internet connection and try again.';
     case 'auth/operation-not-allowed':
-      return 'Email/Password sign-in is not enabled yet in Firebase Console.';
+      return 'This sign-in method is not enabled yet in Firebase Console.';
+    case 'auth/popup-closed-by-user':
+      return 'Google sign-in was cancelled before finishing.';
+    case 'auth/cancelled-popup-request':
+      return 'Another sign-in window was opened. Please try again.';
+    case 'auth/popup-blocked':
+      return 'Popup was blocked by your browser. Redirecting to Google Sign-In...';
+    case 'auth/account-exists-with-different-credential':
+      return 'An account already exists with this email using a different sign-in method.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized for sign-in in Firebase Console.';
     default:
       if (error instanceof Error && error.message) {
         return error.message.replace(/^Firebase:\s*/i, '');
@@ -296,6 +310,7 @@ interface StoreContextValue {
   isAdmin: boolean;
   authReady: boolean;
   signInWithEmail: (email: string, password: string) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
   signUpWithEmail: (
     name: string,
     email: string,
@@ -539,6 +554,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, []);
 
+  // Handle Google Sign-In redirect result (fallback when popups are blocked)
+  useEffect(() => {
+    let active = true;
+    getRedirectResult(auth)
+      .then((result) => {
+        if (!active || !result?.user) return;
+        const firstName =
+          result.user.displayName?.trim().split(' ')[0] ||
+          result.user.email?.split('@')[0] ||
+          'Member';
+        showToast(`Welcome, ${firstName}!`);
+      })
+      .catch((err) => {
+        if (!active) return;
+        console.error('Google redirect sign-in failed:', err);
+        showToast(formatFirebaseAuthError(err));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Subscribe to Firebase Auth and hydrate/merge Firestore state on login
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
@@ -546,7 +583,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         hydratedUidRef.current = null;
         setPersisted((prev) => ({
           ...prev,
-          user: { name: '', email: '', phone: '', isSignedIn: false },
+          user: { name: '', email: '', phone: '', photoURL: '', isSignedIn: false },
         }));
         setAuthReady(true);
         return;
@@ -557,7 +594,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const fallbackName =
         pendingProfile?.name ||
         fbUser.displayName ||
-        (fbUser.email ? fbUser.email.split('@')[0] : 'Pi Wave Member');
+        (fbUser.email ? fbUser.email.split('@')[0] : 'Pi Wave User');
+      const authPhotoURL = fbUser.photoURL || '';
 
       setPersisted((prev) => ({
         ...prev,
@@ -566,6 +604,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           name: fallbackName,
           email: fbUser.email || prev.user.email,
           phone: pendingProfile?.phone || prev.user.phone || '',
+          photoURL: authPhotoURL || prev.user.photoURL || '',
           role: isAdminEmail(fbUser.email) ? 'admin' : 'customer',
           isSignedIn: true,
         },
@@ -580,12 +619,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           getDocs(query(ordersColRef, limit(50))),
         ]);
 
-        const cloudData = userSnap.exists()
+        const docExists = userSnap.exists();
+        const cloudData = docExists
           ? (userSnap.data() as {
               uid?: string;
               name?: string;
               email?: string;
               phone?: string;
+              photoURL?: string;
               role?: 'customer' | 'admin';
               createdAt?: number;
               cart?: CartItem[];
@@ -622,10 +663,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         );
         const mergedOrders: Order[] = [...newGuestOrders, ...cloudOrders];
 
+        const existingName = cloudData.name?.trim();
         const resolvedName =
-          pendingProfile?.name || cloudData.name || fbUser.displayName || fallbackName;
+          pendingProfile?.name ||
+          (existingName && existingName !== 'Pi Wave User' ? existingName : '') ||
+          fbUser.displayName?.trim() ||
+          existingName ||
+          fallbackName ||
+          'Pi Wave User';
         const resolvedPhone =
           pendingProfile?.phone || cloudData.phone || guestSnapshot.user.phone || '';
+        const resolvedPhotoURL = cloudData.photoURL || authPhotoURL || '';
         const resolvedLocation =
           cloudData.location?.city ? cloudData.location : guestSnapshot.location;
         const resolvedRole: 'customer' | 'admin' = isAdminEmail(fbUser.email)
@@ -646,6 +694,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             name: resolvedName,
             email: fbUser.email || cloudData.email || '',
             phone: resolvedPhone,
+            photoURL: resolvedPhotoURL,
             role: resolvedRole,
             isSignedIn: true,
           },
@@ -658,8 +707,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             name: resolvedName,
             email: fbUser.email || cloudData.email || '',
             phone: resolvedPhone,
+            photoURL: resolvedPhotoURL,
             role: resolvedRole,
-            createdAt: cloudData.createdAt || Date.now(),
+            createdAt: docExists && cloudData.createdAt ? cloudData.createdAt : Date.now(),
             cart: mergedCart,
             savedForLater: mergedSaved,
             addresses: mergedAddresses,
@@ -715,6 +765,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             name: persisted.user.name,
             email: persisted.user.email,
             phone: persisted.user.phone,
+            photoURL: persisted.user.photoURL || '',
             cart: persisted.cart,
             savedForLater: persisted.savedForLater,
             addresses: persisted.addresses,
@@ -739,6 +790,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     persisted.user.name,
     persisted.user.email,
     persisted.user.phone,
+    persisted.user.photoURL,
     persisted.cart,
     persisted.savedForLater,
     persisted.addresses,
@@ -1149,6 +1201,34 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  const signInWithGoogle = async (): Promise<void> => {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try {
+      const cred = await signInWithPopup(auth, provider);
+      const firstName =
+        cred.user.displayName?.trim().split(' ')[0] ||
+        cred.user.email?.split('@')[0] ||
+        'Member';
+      showToast(`Welcome, ${firstName}!`);
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/popup-blocked') {
+        showToast('Popup blocked — redirecting to Google Sign-In...');
+        try {
+          await signInWithRedirect(auth, provider);
+          return;
+        } catch (redirectErr) {
+          throw new Error(formatFirebaseAuthError(redirectErr));
+        }
+      }
+      throw new Error(formatFirebaseAuthError(err));
+    }
+  };
+
   const signUpWithEmail = async (
     name: string,
     email: string,
@@ -1222,7 +1302,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         cart: [],
         savedForLater: [],
         orders: [],
-        user: { name: '', email: '', phone: '', isSignedIn: false },
+        user: { name: '', email: '', phone: '', photoURL: '', isSignedIn: false },
       }));
       setView({ name: 'home' });
       showToast('Signed out of Pi Wave');
@@ -1313,6 +1393,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         isAdmin,
         authReady,
         signInWithEmail,
+        signInWithGoogle,
         signUpWithEmail,
         sendPasswordReset,
         signOut,

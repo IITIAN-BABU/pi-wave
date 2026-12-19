@@ -16,6 +16,28 @@ import { useStore } from '../context/StoreContext';
 import { formatINR } from '../utils/format';
 import { PiWaveLogo } from './PiWaveLogo';
 import { ProductVisual } from './ProductVisual';
+import { UserAvatar } from './UserAvatar';
+
+const GoogleGIcon: React.FC = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+    <path
+      fill="#4285F4"
+      d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+    />
+    <path
+      fill="#34A853"
+      d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 0 0 0 10.76l3.98-3.09z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+    />
+  </svg>
+);
 
 interface AccountOrdersPageProps {
   mode: 'account' | 'orders';
@@ -39,6 +61,7 @@ export const AccountOrdersPage: React.FC<AccountOrdersPageProps> = ({
     getProductById,
     storeSettings,
     signInWithEmail,
+    signInWithGoogle,
     signUpWithEmail,
     sendPasswordReset,
     signOut,
@@ -61,10 +84,28 @@ export const AccountOrdersPage: React.FC<AccountOrdersPageProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [authError, setAuthError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [resetEmail, setResetEmail] = useState('');
   const [resetSuccess, setResetSuccess] = useState('');
+
+  const isBusy = submitting || googleLoading;
+
+  const handleGoogleSignIn = async () => {
+    setAuthError('');
+    setFieldErrors({});
+    setGoogleLoading(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setAuthError(
+        err instanceof Error ? err.message : 'Google sign-in failed. Please try again.'
+      );
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (initialTab) {
@@ -357,6 +398,31 @@ export const AccountOrdersPage: React.FC<AccountOrdersPageProps> = ({
                   </div>
                 )}
 
+                {/* Google Sign-In Button + Divider */}
+                <div className="space-y-4">
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => {
+                      void handleGoogleSignIn();
+                    }}
+                    className="w-full py-2.5 px-4 rounded-md bg-white hover:bg-[#F7F8F8] border border-[#D5D9D9] hover:border-[#888C8C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF9900] disabled:opacity-60 disabled:cursor-not-allowed text-sm font-semibold text-[#131921] flex items-center justify-center gap-2.5 shadow-[0_1px_2px_rgba(19,25,33,0.06)] transition-colors cursor-pointer"
+                  >
+                    {googleLoading ? (
+                      <Loader2 size={17} className="animate-spin text-[#FF9900]" />
+                    ) : (
+                      <GoogleGIcon />
+                    )}
+                    <span>{googleLoading ? 'Connecting to Google...' : 'Continue with Google'}</span>
+                  </button>
+
+                  <div className="flex items-center gap-3">
+                    <span className="h-px flex-1 bg-[#E5E7EB]" />
+                    <span className="text-[11px] font-bold tracking-wider text-[#565959]">OR</span>
+                    <span className="h-px flex-1 bg-[#E5E7EB]" />
+                  </div>
+                </div>
+
                 {authScreen === 'signin' ? (
                   <form onSubmit={handleSignInSubmit} noValidate className="space-y-4 text-xs">
                     <div>
@@ -436,7 +502,7 @@ export const AccountOrdersPage: React.FC<AccountOrdersPageProps> = ({
 
                     <button
                       type="submit"
-                      disabled={submitting}
+                      disabled={isBusy}
                       className="w-full py-2.5 px-4 rounded-md bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] disabled:opacity-60 disabled:cursor-not-allowed text-sm font-bold text-[#131921] flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
                       {submitting && <Loader2 size={16} className="animate-spin" />}
@@ -629,7 +695,7 @@ export const AccountOrdersPage: React.FC<AccountOrdersPageProps> = ({
 
                     <button
                       type="submit"
-                      disabled={submitting}
+                      disabled={isBusy}
                       className="w-full py-2.5 px-4 mt-1 rounded-md bg-[#FF9900] hover:bg-[#F3A847] disabled:opacity-60 disabled:cursor-not-allowed text-sm font-bold text-[#131921] flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
                       {submitting && <Loader2 size={16} className="animate-spin" />}
@@ -842,9 +908,12 @@ export const AccountOrdersPage: React.FC<AccountOrdersPageProps> = ({
         <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div className="bg-white border border-[#D5D9D9] rounded-sm p-6 space-y-5">
             <div className="flex items-center gap-3 pb-4 border-b border-[#EAEDED]">
-              <span className="w-11 h-11 rounded-full bg-[#131921] text-[#FF9900] flex items-center justify-center font-display font-bold text-lg shrink-0">
-                {(user.name || user.email || 'P').slice(0, 1).toUpperCase()}
-              </span>
+              <UserAvatar
+                name={user.name}
+                email={user.email}
+                photoURL={user.photoURL}
+                size="lg"
+              />
               <div className="min-w-0">
                 <h1 className="font-display text-lg font-bold text-[#0F1111] truncate">
                   {user.name}
