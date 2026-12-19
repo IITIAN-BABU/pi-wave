@@ -4,15 +4,19 @@ import {
   MapPin,
   Menu,
   Package,
+  Pencil,
+  Plus,
   Search,
   ShieldCheck,
   ShoppingCart,
+  Trash2,
   User,
   X,
 } from 'lucide-react';
-import { POPULAR_LOCATIONS } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
-import type { Category } from '../types';
+import type { Address, Category } from '../types';
+import { formatFullAddressLine, getFirstName } from '../data/indianStates';
+import { AddressForm } from './AddressForm';
 import { PiWaveLogo } from './PiWaveLogo';
 import { UserAvatar } from './UserAvatar';
 
@@ -30,8 +34,13 @@ export const Header: React.FC = () => {
     storeSettings,
     filters,
     cartCount,
+    addresses,
+    defaultAddress,
+    addAddress,
+    updateAddress,
+    deleteAddress,
+    setDefaultAddress,
     location,
-    setLocation,
     user,
     signOut,
     isLocationModalOpen,
@@ -44,15 +53,21 @@ export const Header: React.FC = () => {
   const [searchCategory, setSearchCategory] = useState<Category>(filters.category);
   const [isAccountOpen, setAccountOpen] = useState(false);
   const [dismissedAnnouncement, setDismissedAnnouncement] = useState('');
-  const [customCity, setCustomCity] = useState('');
-  const [customPincode, setCustomPincode] = useState('');
-  const [pincodeError, setPincodeError] = useState('');
+  const [modalMode, setModalMode] = useState<'list' | 'add' | 'edit'>('list');
+  const [editingAddr, setEditingAddr] = useState<Address | undefined>(undefined);
   const accountRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setSearchText(filters.query);
     setSearchCategory(filters.category);
   }, [filters.query, filters.category]);
+
+  useEffect(() => {
+    if (!isLocationModalOpen) {
+      setModalMode('list');
+      setEditingAddr(undefined);
+    }
+  }, [isLocationModalOpen]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -74,21 +89,34 @@ export const Header: React.FC = () => {
     });
   };
 
-  const handleApplyPincode = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!/^\d{6}$/.test(customPincode.trim())) {
-      setPincodeError('Enter a valid 6-digit Indian pincode.');
-      return;
+  const handleSaveModalAddress = (data: Omit<Address, 'id'>) => {
+    if (modalMode === 'edit' && editingAddr) {
+      updateAddress(editingAddr.id, data);
+    } else {
+      addAddress(data);
     }
-    setLocation({
-      city: customCity.trim() || 'India',
-      pincode: customPincode.trim(),
-    });
-    setCustomCity('');
-    setCustomPincode('');
-    setPincodeError('');
-    setLocationModalOpen(false);
+    setModalMode('list');
+    setEditingAddr(undefined);
+    if (data.isDefault || addresses.length === 0) {
+      setLocationModalOpen(false);
+    }
   };
+
+  const headerDeliverLine1 = defaultAddress
+    ? `Deliver to ${getFirstName(defaultAddress.fullName) || 'Customer'}`
+    : location.city && location.pincode
+    ? 'Deliver to'
+    : 'Select your address';
+  const headerDeliverLine2 = defaultAddress
+    ? `${defaultAddress.city} - ${defaultAddress.pincode}`
+    : location.city && location.pincode
+    ? `${location.city} - ${location.pincode}`
+    : 'Add Delivery Address';
+  const mobileDeliverLabel = defaultAddress
+    ? `${defaultAddress.city} - ${defaultAddress.pincode}`
+    : location.city && location.pincode
+    ? `${location.city} - ${location.pincode}`
+    : 'Add address';
 
   const activeCategories = storeCategories.filter((c) => c.active);
   const subNavItems: { label: string; action: () => void }[] = [
@@ -153,13 +181,15 @@ export const Header: React.FC = () => {
             <button
               type="button"
               onClick={() => setLocationModalOpen(true)}
-              className="hidden md:flex items-end gap-1.5 px-2.5 py-1.5 rounded-sm hover:outline hover:outline-1 hover:outline-white shrink-0 text-left"
+              className="hidden md:flex items-end gap-1.5 px-2.5 py-1.5 rounded-sm hover:outline hover:outline-1 hover:outline-white shrink-0 text-left max-w-[210px] cursor-pointer"
             >
               <MapPin size={17} className="text-white mb-0.5 shrink-0" />
-              <span className="leading-tight whitespace-nowrap">
-                <span className="block text-[11px] text-[#CCCCCC]">Deliver to</span>
-                <span className="block text-[13px] font-bold text-white">
-                  {location.city} {location.pincode}
+              <span className="leading-tight whitespace-nowrap min-w-0">
+                <span className="block text-[11px] text-[#CCCCCC] truncate">
+                  {headerDeliverLine1}
+                </span>
+                <span className="block text-[13px] font-bold text-white truncate tabular-nums">
+                  {headerDeliverLine2}
                 </span>
               </span>
             </button>
@@ -406,9 +436,9 @@ export const Header: React.FC = () => {
             <button
               type="button"
               onClick={() => setLocationModalOpen(true)}
-              className="md:hidden ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-[#E5E7EB] whitespace-nowrap shrink-0"
+              className="md:hidden ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-[#E5E7EB] whitespace-nowrap shrink-0 tabular-nums cursor-pointer"
             >
-              <MapPin size={13} /> {location.city}
+              <MapPin size={13} /> {mobileDeliverLabel}
             </button>
           </div>
         </nav>
@@ -539,7 +569,7 @@ export const Header: React.FC = () => {
         </div>
       )}
 
-      {/* Deliver To Location Modal */}
+      {/* Deliver To Location / Address Manager Modal */}
       {isLocationModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
@@ -547,78 +577,167 @@ export const Header: React.FC = () => {
             onClick={() => setLocationModalOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 w-full max-w-md bg-white rounded-lg shadow-2xl overflow-hidden animate-pw-fade-in">
-            <div className="bg-[#F0F2F2] border-b border-[#D5D9D9] px-5 py-3.5 flex items-center justify-between">
+          <div
+            className={`relative z-10 w-full ${
+              modalMode === 'list' ? 'max-w-lg' : 'max-w-xl'
+            } max-h-[90vh] flex flex-col bg-white rounded-lg shadow-2xl overflow-hidden animate-pw-fade-in`}
+          >
+            <div className="bg-[#F0F2F2] border-b border-[#D5D9D9] px-5 py-3.5 flex items-center justify-between shrink-0">
               <h2 className="font-display font-bold text-base text-[#0F1111]">
-                Choose your location
+                {modalMode === 'add'
+                  ? 'Add New Address'
+                  : modalMode === 'edit'
+                  ? 'Edit Address'
+                  : 'Choose your delivery address'}
               </h2>
               <button
                 type="button"
                 onClick={() => setLocationModalOpen(false)}
-                aria-label="Close location modal"
+                aria-label="Close address modal"
                 className="p-1 text-[#565959] hover:text-[#0F1111] cursor-pointer"
               >
                 <X size={18} />
               </button>
             </div>
-            <div className="p-5 space-y-4">
-              <p className="text-xs text-[#565959]">
-                Select a delivery city in India to see accurate shipping speeds and availability.
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                {POPULAR_LOCATIONS.map((loc) => {
-                  const active = loc.pincode === location.pincode;
-                  return (
-                    <button
-                      key={loc.pincode}
-                      type="button"
-                      onClick={() => {
-                        setLocation(loc);
-                        setLocationModalOpen(false);
-                      }}
-                      className={`px-3 py-2 text-left rounded-md border text-xs transition-colors cursor-pointer ${
-                        active
-                          ? 'border-[#FF9900] bg-[#FFF8EB] text-[#0F1111] font-semibold'
-                          : 'border-[#D5D9D9] hover:bg-[#F7FAFA] text-[#0F1111]'
-                      }`}
-                    >
-                      <span className="block font-semibold">{loc.city}</span>
-                      <span className="text-[#565959] tabular-nums">{loc.pincode}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <form onSubmit={handleApplyPincode} className="pt-3 border-t border-[#EAEDED] space-y-2.5">
-                <p className="text-xs font-semibold text-[#0F1111]">Or enter an Indian pincode</p>
-                <div className="grid grid-cols-5 gap-2">
-                  <input
-                    type="text"
-                    value={customCity}
-                    onChange={(e) => setCustomCity(e.target.value)}
-                    placeholder="City"
-                    className="col-span-2 px-3 py-2 text-xs border border-[#D5D9D9] rounded-md focus:outline-none focus:ring-2 focus:ring-[#FF9900]"
-                  />
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={customPincode}
-                    onChange={(e) => {
-                      setCustomPincode(e.target.value.replace(/\D/g, ''));
-                      setPincodeError('');
-                    }}
-                    placeholder="6-digit pincode"
-                    className="col-span-2 px-3 py-2 text-xs border border-[#D5D9D9] rounded-md focus:outline-none focus:ring-2 focus:ring-[#FF9900] tabular-nums"
-                  />
-                  <button
-                    type="submit"
-                    className="px-3 py-2 text-xs font-semibold bg-[#FFD814] hover:bg-[#F7CA00] text-[#0F1111] rounded-md cursor-pointer"
-                  >
-                    Apply
-                  </button>
-                </div>
-                {pincodeError && <p className="text-xs text-[#CC0C39]">{pincodeError}</p>}
-              </form>
+
+            <div className="p-5 overflow-y-auto space-y-4">
+              {modalMode === 'list' ? (
+                <>
+                  {addresses.length === 0 ? (
+                    <div className="py-8 px-4 text-center border border-dashed border-[#D5D9D9] rounded-md bg-[#FAFAFA] space-y-3">
+                      <MapPin size={32} className="mx-auto text-[#9CA3AF]" strokeWidth={1.6} />
+                      <div>
+                        <p className="font-display font-bold text-sm text-[#0F1111]">
+                          No address saved yet
+                        </p>
+                        <p className="text-xs text-[#565959] mt-1">
+                          Add an Indian delivery address to see accurate delivery estimates and checkout faster.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingAddr(undefined);
+                          setModalMode('add');
+                        }}
+                        className="inline-flex items-center gap-1.5 px-5 py-2 rounded-md bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-xs font-bold text-[#131921] cursor-pointer"
+                      >
+                        <Plus size={14} /> Add New Address
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-xs text-[#565959]">
+                        Select a saved address to set it as your default delivery location.
+                      </p>
+                      <div className="space-y-2.5">
+                        {addresses.map((addr) => {
+                          const active = defaultAddress?.id === addr.id;
+                          return (
+                            <div
+                              key={addr.id}
+                              className={`p-3.5 rounded-md border text-xs transition-colors ${
+                                active
+                                  ? 'border-[#FF9900] bg-[#FFF8EB]'
+                                  : 'border-[#D5D9D9] hover:border-[#888C8C]'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDefaultAddress(addr.id);
+                                  setLocationModalOpen(false);
+                                }}
+                                className="w-full text-left space-y-0.5 cursor-pointer"
+                              >
+                                <div className="flex flex-wrap items-center gap-2 mb-1">
+                                  <span className="font-bold text-sm text-[#0F1111]">
+                                    {addr.fullName}
+                                  </span>
+                                  {addr.addressType && (
+                                    <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide rounded bg-[#EAEDED] text-[#333333]">
+                                      {addr.addressType}
+                                    </span>
+                                  )}
+                                  {active && (
+                                    <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-[#131921] text-[#FF9900]">
+                                      Default
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[#333333] leading-relaxed">
+                                  {formatFullAddressLine(addr)}
+                                </p>
+                                <p className="text-[#333333] tabular-nums">
+                                  {addr.city}, {addr.state} –{' '}
+                                  <span className="font-semibold">{addr.pincode}</span>
+                                </p>
+                                <p className="text-[#565959] tabular-nums">
+                                  Mobile: +91 {addr.phone}
+                                </p>
+                              </button>
+                              <div className="flex items-center gap-3 mt-2.5 pt-2 border-t border-[#EAEDED]">
+                                {!active && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDefaultAddress(addr.id);
+                                      setLocationModalOpen(false);
+                                    }}
+                                    className="text-[11px] font-semibold text-[#007185] hover:text-[#C7511F] hover:underline cursor-pointer"
+                                  >
+                                    Set as Default
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingAddr(addr);
+                                    setModalMode('edit');
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#007185] hover:text-[#C7511F] hover:underline cursor-pointer"
+                                >
+                                  <Pencil size={11} /> Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteAddress(addr.id)}
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#CC0C39] hover:underline cursor-pointer ml-auto"
+                                >
+                                  <Trash2 size={11} /> Delete
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingAddr(undefined);
+                          setModalMode('add');
+                        }}
+                        className="w-full py-2.5 px-4 rounded-md border border-dashed border-[#888C8C] hover:border-[#131921] hover:bg-[#F7FAFA] text-xs font-bold text-[#131921] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Plus size={14} /> Add New Address
+                      </button>
+                    </>
+                  )}
+                </>
+              ) : (
+                <AddressForm
+                  initialAddress={modalMode === 'edit' ? editingAddr : undefined}
+                  defaultFullName={user.isSignedIn ? user.name : ''}
+                  defaultPhone={user.isSignedIn ? user.phone : ''}
+                  forceDefaultCheckbox={addresses.length === 0}
+                  compact
+                  onCancel={() => {
+                    setModalMode('list');
+                    setEditingAddr(undefined);
+                  }}
+                  onSave={handleSaveModalAddress}
+                />
+              )}
             </div>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import type { Address, Category, HeroSlide, LocationInfo, Product, QuadCategoryCard } from '../types';
+import type { Category, HeroSlide, Product, QuadCategoryCard } from '../types';
 
 export const HERO_BANNER_ELECTRONICS = '/src/assets/images/hero_electronics_sale_1797686279619.jpg';
 export const HERO_BANNER_HOME = '/src/assets/images/hero_home_kitchen_1797686280935.jpg';
@@ -14,41 +14,6 @@ export const CATEGORIES: Category[] = [
   'Fashion',
   'Home & Kitchen',
   'Books',
-];
-
-export const POPULAR_LOCATIONS: LocationInfo[] = [
-  { city: 'Mumbai', pincode: '400001' },
-  { city: 'New Delhi', pincode: '110001' },
-  { city: 'Bengaluru', pincode: '560001' },
-  { city: 'Hyderabad', pincode: '500001' },
-  { city: 'Chennai', pincode: '600001' },
-  { city: 'Pune', pincode: '411001' },
-  { city: 'Kolkata', pincode: '700001' },
-  { city: 'Ahmedabad', pincode: '380001' },
-];
-
-export const DEFAULT_ADDRESSES: Address[] = [
-  {
-    id: 'addr-1',
-    fullName: 'Aarav Sharma',
-    phone: '9820145678',
-    pincode: '400050',
-    line1: 'Flat 602, Sea Breeze Residency, Turner Road',
-    line2: 'Bandra West',
-    city: 'Mumbai',
-    state: 'Maharashtra',
-    isDefault: true,
-  },
-  {
-    id: 'addr-2',
-    fullName: 'Aarav Sharma',
-    phone: '9820145678',
-    pincode: '560038',
-    line1: 'No. 42, 12th Main Road, HAL 2nd Stage',
-    line2: 'Indiranagar',
-    city: 'Bengaluru',
-    state: 'Karnataka',
-  },
 ];
 
 export const INDIAN_BANKS = [

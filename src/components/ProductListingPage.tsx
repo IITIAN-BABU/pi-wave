@@ -383,8 +383,8 @@ export const ProductListingPage: React.FC = () => {
                           FREE delivery{' '}
                           <span className="font-semibold text-[#0F1111]">
                             {getDeliveryDateLabel(product.deliveryDays)}
-                          </span>{' '}
-                          to {location.city}
+                          </span>
+                          {location.city ? ` to ${location.city}` : ''}
                         </p>
 
                         <button

@@ -20,6 +20,7 @@ import {
 } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -29,11 +30,7 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import {
-  DEFAULT_ADDRESSES,
-  POPULAR_LOCATIONS,
-  PRODUCTS,
-} from '../data/catalog';
+import { PRODUCTS } from '../data/catalog';
 import {
   DEFAULT_BANNER_DOCS,
   DEFAULT_CATEGORY_DOCS,
@@ -94,6 +91,31 @@ const DEFAULT_FILTER: FilterState = {
   bestSellersOnly: false,
 };
 
+function isLegacyMockAddress(addr?: Address | null): boolean {
+  if (!addr) return true;
+  return (
+    (addr.id === 'addr-1' || addr.id === 'addr-2') &&
+    addr.fullName.trim().toLowerCase() === 'aarav sharma'
+  );
+}
+
+function normalizeDefaultAddresses(list: Address[]): Address[] {
+  const clean = list.filter((a) => !isLegacyMockAddress(a));
+  if (clean.length === 0) return [];
+  let foundDefault = false;
+  const normalized = clean.map((addr) => {
+    if (addr.isDefault && !foundDefault) {
+      foundDefault = true;
+      return { ...addr, isDefault: true };
+    }
+    return { ...addr, isDefault: false };
+  });
+  if (!foundDefault) {
+    normalized[0] = { ...normalized[0], isDefault: true };
+  }
+  return normalized;
+}
+
 function createInitialPersistedState(): PersistedState {
   return {
     cart: [
@@ -107,8 +129,8 @@ function createInitialPersistedState(): PersistedState {
     ],
     savedForLater: [],
     orders: [],
-    addresses: DEFAULT_ADDRESSES,
-    location: POPULAR_LOCATIONS[0],
+    addresses: [],
+    location: { city: '', pincode: '' },
     user: {
       name: '',
       email: '',
@@ -125,15 +147,24 @@ function loadState(): PersistedState {
     if (!raw) return createInitialPersistedState();
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
     const fallback = createInitialPersistedState();
+    const cleanedAddresses = Array.isArray(parsed.addresses)
+      ? normalizeDefaultAddresses(parsed.addresses)
+      : [];
+    const hasLegacyOnlyLocation =
+      cleanedAddresses.length === 0 &&
+      parsed.location?.city === 'Mumbai' &&
+      parsed.location?.pincode === '400001';
     return {
       cart: Array.isArray(parsed.cart) ? parsed.cart : fallback.cart,
       savedForLater: Array.isArray(parsed.savedForLater) ? parsed.savedForLater : [],
       orders: Array.isArray(parsed.orders) ? parsed.orders : [],
-      addresses:
-        Array.isArray(parsed.addresses) && parsed.addresses.length > 0
-          ? parsed.addresses
-          : fallback.addresses,
-      location: parsed.location?.city ? parsed.location : fallback.location,
+      addresses: cleanedAddresses,
+      location:
+        !hasLegacyOnlyLocation && parsed.location?.city && parsed.location?.pincode
+          ? parsed.location
+          : cleanedAddresses[0]
+          ? { city: cleanedAddresses[0].city, pincode: cleanedAddresses[0].pincode }
+          : { city: '', pincode: '' },
       user:
         parsed.user && parsed.user.isSignedIn && parsed.user.email
           ? parsed.user
@@ -182,20 +213,20 @@ function mergeSavedItems(cloudSaved: SavedItem[], guestSaved: SavedItem[]): Save
 }
 
 function mergeAddresses(cloudAddresses: Address[], guestAddresses: Address[]): Address[] {
-  if (cloudAddresses.length === 0) {
-    return guestAddresses.length > 0 ? guestAddresses : DEFAULT_ADDRESSES;
-  }
-  const seen = new Set(cloudAddresses.map((a) => `${a.line1.trim().toLowerCase()}::${a.pincode}`));
-  const merged = [...cloudAddresses];
-  for (const addr of guestAddresses) {
-    if (addr.id === 'addr-1' || addr.id === 'addr-2') continue;
-    const sig = `${addr.line1.trim().toLowerCase()}::${addr.pincode}`;
+  const cleanCloud = cloudAddresses.filter((a) => !isLegacyMockAddress(a));
+  const cleanGuest = guestAddresses.filter((a) => !isLegacyMockAddress(a));
+  const seen = new Set(
+    cleanCloud.map((a) => `${a.line1.trim().toLowerCase()}::${a.pincode.trim()}`)
+  );
+  const merged = [...cleanCloud];
+  for (const addr of cleanGuest) {
+    const sig = `${addr.line1.trim().toLowerCase()}::${addr.pincode.trim()}`;
     if (!seen.has(sig)) {
       seen.add(sig);
       merged.push(addr);
     }
   }
-  return merged;
+  return normalizeDefaultAddresses(merged);
 }
 
 export function formatFirebaseAuthError(error: unknown): string {
@@ -303,7 +334,11 @@ interface StoreContextValue {
   ) => Order;
 
   addresses: Address[];
+  defaultAddress: Address | undefined;
   addAddress: (address: Omit<Address, 'id'>) => Address;
+  updateAddress: (id: string, address: Omit<Address, 'id'>) => void;
+  deleteAddress: (id: string) => void;
+  setDefaultAddress: (id: string) => void;
   location: LocationInfo;
   setLocation: (location: LocationInfo) => void;
   user: UserProfile;
@@ -362,6 +397,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const hydratedUidRef = useRef<string | null>(null);
   const pendingSignupProfileRef = useRef<{ name: string; phone: string } | null>(null);
   const syncTimerRef = useRef<number | null>(null);
+  const addressesUnsubRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     try {
@@ -578,7 +614,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Subscribe to Firebase Auth and hydrate/merge Firestore state on login
   useEffect(() => {
+    const detachAddressesListener = () => {
+      if (addressesUnsubRef.current) {
+        addressesUnsubRef.current();
+        addressesUnsubRef.current = null;
+      }
+    };
+
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      detachAddressesListener();
+
       if (!fbUser) {
         hydratedUidRef.current = null;
         setPersisted((prev) => ({
@@ -613,10 +658,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       try {
         const userDocRef = doc(db, 'users', uid);
         const ordersColRef = collection(db, 'users', uid, 'orders');
+        const addressesColRef = collection(db, 'users', uid, 'addresses');
 
-        const [userSnap, ordersSnap] = await Promise.all([
+        const [userSnap, ordersSnap, addressesSnap] = await Promise.all([
           getDoc(userDocRef),
           getDocs(query(ordersColRef, limit(50))),
+          getDocs(query(addressesColRef, limit(50))),
         ]);
 
         const docExists = userSnap.exists();
@@ -646,10 +693,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           Array.isArray(cloudData.savedForLater) ? cloudData.savedForLater : [],
           guestSnapshot.savedForLater
         );
-        const mergedAddresses = mergeAddresses(
-          Array.isArray(cloudData.addresses) ? cloudData.addresses : [],
-          guestSnapshot.addresses
-        );
+
+        const subColAddresses: Address[] = addressesSnap.docs.map((d) => ({
+          ...(d.data() as Address),
+          id: d.id,
+        }));
+        const docArrayAddresses: Address[] = Array.isArray(cloudData.addresses)
+          ? cloudData.addresses
+          : [];
+        const cloudCombined = mergeAddresses(subColAddresses, docArrayAddresses);
+        const mergedAddresses = mergeAddresses(cloudCombined, guestSnapshot.addresses);
 
         const cloudOrders: Order[] = ordersSnap.docs.map((d) => ({
           ...(d.data() as Order),
@@ -674,8 +727,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const resolvedPhone =
           pendingProfile?.phone || cloudData.phone || guestSnapshot.user.phone || '';
         const resolvedPhotoURL = cloudData.photoURL || authPhotoURL || '';
-        const resolvedLocation =
-          cloudData.location?.city ? cloudData.location : guestSnapshot.location;
+        const defaultAddr =
+          mergedAddresses.find((a) => a.isDefault) ?? mergedAddresses[0];
+        const resolvedLocation: LocationInfo = defaultAddr
+          ? { city: defaultAddr.city, pincode: defaultAddr.pincode }
+          : cloudData.location?.city && cloudData.location?.pincode
+          ? cloudData.location
+          : { city: '', pincode: '' };
         const resolvedRole: 'customer' | 'admin' = isAdminEmail(fbUser.email)
           ? 'admin'
           : cloudData.role || 'customer';
@@ -719,6 +777,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           { merge: true }
         );
 
+        // Migrate any merged addresses into users/{uid}/addresses subcollection
+        const existingSubIds = new Set(subColAddresses.map((a) => a.id));
+        for (const addr of mergedAddresses) {
+          if (!existingSubIds.has(addr.id)) {
+            await setDoc(doc(db, 'users', uid, 'addresses', addr.id), stripUndefined(addr)).catch(
+              (err) => console.error('Failed to sync address to subcollection:', err)
+            );
+          }
+        }
+
+        // Remove legacy mock addresses from subcollection if any existed
+        for (const old of subColAddresses) {
+          if (isLegacyMockAddress(old)) {
+            deleteDoc(doc(db, 'users', uid, 'addresses', old.id)).catch(() => {});
+          }
+        }
+
         for (const guestOrder of newGuestOrders) {
           const orderPayload = stripUndefined({
             ...guestOrder,
@@ -733,6 +808,30 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
 
         hydratedUidRef.current = uid;
+
+        // Live real-time listener for user addresses across devices/tabs
+        addressesUnsubRef.current = onSnapshot(
+          addressesColRef,
+          (snap) => {
+            const liveList = normalizeDefaultAddresses(
+              snap.docs.map((d) => ({
+                ...(d.data() as Address),
+                id: d.id,
+              }))
+            );
+            const liveDefault = liveList.find((a) => a.isDefault) ?? liveList[0];
+            setPersisted((prev) => ({
+              ...prev,
+              addresses: liveList,
+              location: liveDefault
+                ? { city: liveDefault.city, pincode: liveDefault.pincode }
+                : { city: '', pincode: '' },
+            }));
+          },
+          (err) => {
+            console.warn('Firestore addresses live sync unavailable:', err.message);
+          }
+        );
       } catch (err) {
         console.error('Failed to sync Pi Wave data from Firestore:', err);
         showToast(
@@ -743,7 +842,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      detachAddressesListener();
+      unsubscribe();
+    };
   }, []);
 
   // Debounced sync of cart, savedForLater, addresses, and location to Firestore for signed-in users
@@ -1117,14 +1219,105 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ? 0
       : storeSettings.deliveryFee;
 
+  const syncAddressesToCloud = (nextList: Address[], deletedId?: string) => {
+    const uid = persistedRef.current.user.isSignedIn ? persistedRef.current.user.uid : undefined;
+    if (!uid) return;
+    if (deletedId) {
+      deleteDoc(doc(db, 'users', uid, 'addresses', deletedId)).catch((err) =>
+        console.error('Failed to delete address in Firestore:', err)
+      );
+    }
+    for (const addr of nextList) {
+      setDoc(doc(db, 'users', uid, 'addresses', addr.id), stripUndefined(addr)).catch((err) =>
+        console.error('Failed to save address in Firestore:', err)
+      );
+    }
+  };
+
   const addAddress = (address: Omit<Address, 'id'>): Address => {
-    const created: Address = { ...address, id: `addr-${Date.now()}` };
+    const createdId = `addr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const prevList = persistedRef.current.addresses;
+    const makeDefault = Boolean(address.isDefault) || prevList.length === 0;
+    const created: Address = {
+      ...address,
+      id: createdId,
+      isDefault: makeDefault,
+    };
+    const nextList = makeDefault
+      ? [created, ...prevList.map((a) => ({ ...a, isDefault: false }))]
+      : [...prevList, created];
+    const normalized = normalizeDefaultAddresses(nextList);
+    const defaultItem = normalized.find((a) => a.isDefault) ?? normalized[0];
+
     setPersisted((prev) => ({
       ...prev,
-      addresses: [created, ...prev.addresses],
+      addresses: normalized,
+      location: defaultItem
+        ? { city: defaultItem.city, pincode: defaultItem.pincode }
+        : prev.location,
     }));
+    syncAddressesToCloud(normalized);
     showToast(`Saved delivery address for ${created.city}`);
     return created;
+  };
+
+  const updateAddress = (id: string, address: Omit<Address, 'id'>) => {
+    const prevList = persistedRef.current.addresses;
+    const updatedItem: Address = {
+      ...address,
+      id,
+      isDefault: Boolean(address.isDefault),
+    };
+    const nextList = prevList.map((a) => {
+      if (a.id === id) return updatedItem;
+      return updatedItem.isDefault ? { ...a, isDefault: false } : a;
+    });
+    const normalized = normalizeDefaultAddresses(nextList);
+    const defaultItem = normalized.find((a) => a.isDefault) ?? normalized[0];
+
+    setPersisted((prev) => ({
+      ...prev,
+      addresses: normalized,
+      location: defaultItem
+        ? { city: defaultItem.city, pincode: defaultItem.pincode }
+        : { city: '', pincode: '' },
+    }));
+    syncAddressesToCloud(normalized);
+    showToast(`Updated address for ${updatedItem.city}`);
+  };
+
+  const deleteAddress = (id: string) => {
+    const prevList = persistedRef.current.addresses;
+    const filtered = prevList.filter((a) => a.id !== id);
+    const normalized = normalizeDefaultAddresses(filtered);
+    const defaultItem = normalized.find((a) => a.isDefault) ?? normalized[0];
+
+    setPersisted((prev) => ({
+      ...prev,
+      addresses: normalized,
+      location: defaultItem
+        ? { city: defaultItem.city, pincode: defaultItem.pincode }
+        : { city: '', pincode: '' },
+    }));
+    syncAddressesToCloud(normalized, id);
+    showToast('Address removed');
+  };
+
+  const setDefaultAddress = (id: string) => {
+    const prevList = persistedRef.current.addresses;
+    const target = prevList.find((a) => a.id === id);
+    if (!target) return;
+    const nextList = prevList.map((a) => ({
+      ...a,
+      isDefault: a.id === id,
+    }));
+    setPersisted((prev) => ({
+      ...prev,
+      addresses: nextList,
+      location: { city: target.city, pincode: target.pincode },
+    }));
+    syncAddressesToCloud(nextList);
+    showToast(`Delivering to ${target.city} - ${target.pincode}`);
   };
 
   const placeOrder = (
@@ -1295,6 +1488,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         window.clearTimeout(syncTimerRef.current);
         syncTimerRef.current = null;
       }
+      if (addressesUnsubRef.current) {
+        addressesUnsubRef.current();
+        addressesUnsubRef.current = null;
+      }
       hydratedUidRef.current = null;
       await firebaseSignOut(auth);
       setPersisted((prev) => ({
@@ -1302,6 +1499,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         cart: [],
         savedForLater: [],
         orders: [],
+        addresses: [],
+        location: { city: '', pincode: '' },
         user: { name: '', email: '', phone: '', photoURL: '', isSignedIn: false },
       }));
       setView({ name: 'home' });
@@ -1324,7 +1523,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         month: 'long',
         year: 'numeric',
       }),
-      city: persisted.location.city,
+      city: persisted.location.city || 'India',
       verified: true,
       helpfulCount: 0,
     };
@@ -1339,6 +1538,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const isAdmin = persisted.user.isSignedIn && isAdminEmail(persisted.user.email);
+  const defaultAddress = useMemo(
+    () => persisted.addresses.find((a) => a.isDefault) ?? persisted.addresses[0],
+    [persisted.addresses]
+  );
 
   return (
     <StoreContext.Provider
@@ -1386,7 +1589,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         orders: persisted.orders,
         placeOrder,
         addresses: persisted.addresses,
+        defaultAddress,
         addAddress,
+        updateAddress,
+        deleteAddress,
+        setDefaultAddress,
         location: persisted.location,
         setLocation,
         user: persisted.user,

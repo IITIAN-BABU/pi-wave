@@ -103,6 +103,8 @@ export interface SavedItem {
   unitPrice: number;
 }
 
+export type AddressType = 'Home' | 'Work' | 'Other';
+
 export interface Address {
   id: string;
   fullName: string;
@@ -110,8 +112,10 @@ export interface Address {
   pincode: string;
   line1: string;
   line2: string;
+  landmark?: string;
   city: string;
   state: string;
+  addressType?: AddressType;
   isDefault?: boolean;
 }
 

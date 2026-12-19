@@ -9,11 +9,17 @@ import {
   LogOut,
   MapPin,
   Package,
+  Pencil,
+  Plus,
   ShieldCheck,
-  User,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import type { Address } from '../types';
+import { formatFullAddressLine } from '../data/indianStates';
 import { formatINR } from '../utils/format';
+import { AddressForm } from './AddressForm';
 import { PiWaveLogo } from './PiWaveLogo';
 import { ProductVisual } from './ProductVisual';
 import { UserAvatar } from './UserAvatar';
@@ -66,6 +72,11 @@ export const AccountOrdersPage: React.FC<AccountOrdersPageProps> = ({
     sendPasswordReset,
     signOut,
     addresses,
+    defaultAddress,
+    addAddress,
+    updateAddress,
+    deleteAddress,
+    setDefaultAddress,
     orders,
     navigateHome,
     navigateToProduct,
@@ -89,6 +100,8 @@ export const AccountOrdersPage: React.FC<AccountOrdersPageProps> = ({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [resetEmail, setResetEmail] = useState('');
   const [resetSuccess, setResetSuccess] = useState('');
+  const [isAddressModalOpen, setAddressModalOpen] = useState(false);
+  const [editingAddress, setEditingAddress] = useState<Address | undefined>(undefined);
 
   const isBusy = submitting || googleLoading;
 
@@ -981,42 +994,161 @@ export const AccountOrdersPage: React.FC<AccountOrdersPageProps> = ({
           </div>
 
           <div className="bg-white border border-[#D5D9D9] rounded-sm p-6 space-y-4">
-            <div className="flex items-center gap-2.5 pb-3 border-b border-[#EAEDED]">
-              <MapPin size={20} className="text-[#007185]" />
-              <h2 className="font-display text-lg font-bold text-[#0F1111]">
-                Saved Addresses
-              </h2>
-            </div>
-            <div className="space-y-3">
-              {addresses.map((addr) => (
-                <div
-                  key={addr.id}
-                  className="p-3.5 rounded-md border border-[#E5E7EB] bg-[#FAFAFA] text-xs leading-relaxed"
-                >
-                  <p className="font-bold text-[#0F1111] text-sm mb-0.5">{addr.fullName}</p>
-                  <p className="text-[#333333]">
-                    {addr.line1}
-                    {addr.line2 ? `, ${addr.line2}` : ''}
-                  </p>
-                  <p className="text-[#333333]">
-                    {addr.city}, {addr.state} –{' '}
-                    <span className="tabular-nums font-semibold">{addr.pincode}</span>
-                  </p>
-                  <p className="text-[#565959] mt-1 tabular-nums">Phone: +91 {addr.phone}</p>
-                </div>
-              ))}
-            </div>
-            <div className="pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#EAEDED]">
+              <div className="flex items-center gap-2.5">
+                <MapPin size={20} className="text-[#007185]" />
+                <h2 className="font-display text-lg font-bold text-[#0F1111]">
+                  Saved Addresses ({addresses.length})
+                </h2>
+              </div>
               <button
                 type="button"
-                onClick={() => navigateToOrders()}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#007185] hover:text-[#C7511F] hover:underline cursor-pointer"
+                onClick={() => {
+                  setEditingAddress(undefined);
+                  setAddressModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-[#FFD814] hover:bg-[#F7CA00] border border-[#FCD200] text-xs font-bold text-[#131921] cursor-pointer"
               >
-                <User size={13} /> Manage addresses during checkout
+                <Plus size={13} /> Add New Address
               </button>
             </div>
+
+            {addresses.length === 0 ? (
+              <div className="py-10 px-4 text-center border border-dashed border-[#D5D9D9] rounded-md bg-[#FAFAFA] space-y-3">
+                <MapPin size={32} className="mx-auto text-[#9CA3AF]" strokeWidth={1.6} />
+                <div>
+                  <p className="font-display font-bold text-sm text-[#0F1111]">
+                    No address saved yet
+                  </p>
+                  <p className="text-xs text-[#565959] mt-1">
+                    Save your Indian home or work address for faster checkout and delivery updates.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingAddress(undefined);
+                    setAddressModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-md bg-[#131921] hover:bg-[#232F3E] text-xs font-bold text-white cursor-pointer"
+                >
+                  <Plus size={14} /> Add New Address
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {addresses.map((addr) => {
+                  const isDef = defaultAddress?.id === addr.id;
+                  return (
+                    <div
+                      key={addr.id}
+                      className={`p-4 rounded-md border text-xs leading-relaxed transition-colors ${
+                        isDef
+                          ? 'border-[#FF9900] bg-[#FFF8EB]'
+                          : 'border-[#E5E7EB] bg-[#FAFAFA]'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
+                        <p className="font-bold text-[#0F1111] text-sm">{addr.fullName}</p>
+                        {addr.addressType && (
+                          <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide rounded bg-[#EAEDED] text-[#333333]">
+                            {addr.addressType}
+                          </span>
+                        )}
+                        {isDef && (
+                          <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-[#131921] text-[#FF9900]">
+                            Default
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[#333333]">{formatFullAddressLine(addr)}</p>
+                      <p className="text-[#333333]">
+                        {addr.city}, {addr.state} –{' '}
+                        <span className="tabular-nums font-semibold">{addr.pincode}</span>
+                      </p>
+                      <p className="text-[#565959] mt-1 tabular-nums">Mobile: +91 {addr.phone}</p>
+                      <div className="flex flex-wrap items-center gap-3 mt-3 pt-2.5 border-t border-[#EAEDED]">
+                        {!isDef && (
+                          <button
+                            type="button"
+                            onClick={() => setDefaultAddress(addr.id)}
+                            className="text-xs font-semibold text-[#007185] hover:text-[#C7511F] hover:underline cursor-pointer"
+                          >
+                            Set as Default
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingAddress(addr);
+                            setAddressModalOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#007185] hover:text-[#C7511F] hover:underline cursor-pointer"
+                        >
+                          <Pencil size={12} /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteAddress(addr.id)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#CC0C39] hover:underline cursor-pointer ml-auto"
+                        >
+                          <Trash2 size={12} /> Delete
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </section>
+      )}
+
+      {/* Add / Edit Address Modal */}
+      {isAddressModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-black/55"
+            onClick={() => setAddressModalOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-xl max-h-[90vh] flex flex-col bg-white rounded-lg shadow-2xl overflow-hidden animate-pw-fade-in">
+            <div className="bg-[#F0F2F2] border-b border-[#D5D9D9] px-5 py-3.5 flex items-center justify-between shrink-0">
+              <h2 className="font-display font-bold text-base text-[#0F1111]">
+                {editingAddress ? 'Edit Address' : 'Add New Address'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setAddressModalOpen(false)}
+                aria-label="Close address form"
+                className="p-1 text-[#565959] hover:text-[#0F1111] cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto">
+              <AddressForm
+                initialAddress={editingAddress}
+                defaultFullName={user.name}
+                defaultPhone={user.phone}
+                forceDefaultCheckbox={addresses.length === 0}
+                onCancel={() => {
+                  setAddressModalOpen(false);
+                  setEditingAddress(undefined);
+                }}
+                onSave={(data) => {
+                  if (editingAddress) {
+                    updateAddress(editingAddress.id, data);
+                  } else {
+                    addAddress(data);
+                  }
+                  setAddressModalOpen(false);
+                  setEditingAddress(undefined);
+                }}
+              />
+            </div>
+          </div>
+        </div>
       )}
     </main>
   );

@@ -386,9 +386,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ productId 
                 <button
                   type="button"
                   onClick={() => setLocationModalOpen(true)}
-                  className="inline-flex items-center gap-1 text-[#007185] hover:text-[#C7511F] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[#007185] hover:text-[#C7511F] cursor-pointer tabular-nums"
                 >
-                  <MapPin size={14} /> Deliver to {location.city} {location.pincode}
+                  <MapPin size={14} />{' '}
+                  {location.city && location.pincode
+                    ? `Deliver to ${location.city} - ${location.pincode}`
+                    : 'Select your address'}
                 </button>
               </div>
 
